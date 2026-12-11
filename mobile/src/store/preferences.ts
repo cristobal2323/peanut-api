@@ -3,6 +3,7 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export type Locale = "en" | "es";
+export type ThemePreference = "light" | "dark" | "system";
 
 export type NotificationPrefs = {
   nearby: boolean;
@@ -14,7 +15,9 @@ export type NotificationPrefs = {
 type PreferencesState = {
   locale: Locale;
   onboardingDone: boolean;
+  themeMode: ThemePreference;
   notifications: NotificationPrefs;
+  setThemeMode: (mode: ThemePreference) => void;
   setLocale: (locale: Locale) => void;
   toggleLocale: () => void;
   setOnboardingDone: (done: boolean) => void;
@@ -26,12 +29,14 @@ export const usePreferencesStore = create<PreferencesState>()(
     (set, get) => ({
       locale: "es",
       onboardingDone: false,
+      themeMode: "light",
       notifications: {
         nearby: true,
         matches: true,
         sightings: true,
         emailDigest: false,
       },
+      setThemeMode: (themeMode) => set({ themeMode }),
       setLocale: (locale) => set({ locale }),
       toggleLocale: () => {
         const current = get().locale;

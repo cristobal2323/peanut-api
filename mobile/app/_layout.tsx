@@ -14,11 +14,15 @@ import {
   PlusJakartaSans_700Bold,
 } from "@expo-google-fonts/plus-jakarta-sans";
 import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-} from "@expo-google-fonts/inter";
-import { TrufaTheme, colors } from "../src/theme";
+  Fraunces_500Medium,
+  Fraunces_500Medium_Italic,
+  Fraunces_600SemiBold,
+} from "@expo-google-fonts/fraunces";
+import {
+  JetBrainsMono_400Regular,
+  JetBrainsMono_500Medium,
+} from "@expo-google-fonts/jetbrains-mono";
+import { TrufaTheme, colors, useAppTheme } from "../src/theme";
 import { queryClient } from "../src/lib/queryClient";
 import { initSentry } from "../src/lib/sentry";
 import { usePushNotifications } from "../src/hooks/usePushNotifications";
@@ -53,12 +57,15 @@ export default function RootLayout() {
     PlusJakartaSans_500Medium,
     PlusJakartaSans_600SemiBold,
     PlusJakartaSans_700Bold,
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
+    Fraunces_500Medium,
+    Fraunces_500Medium_Italic,
+    Fraunces_600SemiBold,
+    JetBrainsMono_400Regular,
+    JetBrainsMono_500Medium,
   });
 
   usePushNotifications();
+  const { mode } = useAppTheme();
 
   useEffect(() => {
     initSentry();
@@ -77,7 +84,7 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
           <PaperProvider theme={TrufaTheme}>
-            <StatusBar style="dark" />
+            <StatusBar style={mode === "dark" ? "light" : "dark"} />
             <RootLayoutNav />
           </PaperProvider>
         </QueryClientProvider>

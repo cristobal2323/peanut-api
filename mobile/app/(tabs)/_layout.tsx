@@ -1,13 +1,18 @@
-import type { ColorValue } from "react-native";
-import React from "react";
-import { Image, Pressable, StyleSheet, View } from "react-native";
-import { Tabs, Link, useNavigation } from "expo-router";
+import React, { useEffect, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Tabs } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Badge, Text } from "react-native-paper";
 import { useQuery } from "@tanstack/react-query";
-import { colors, spacing, radii, fonts } from "../../src/theme";
-import { useAuthStore } from "../../src/store/auth";
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
+import { fonts, springs, useAppTheme, type Palette } from "../../src/theme";
+import { haptics } from "../../src/lib/haptics";
 import { notificationsApi } from "../../src/api/notifications";
 import { queryKeys } from "../../src/lib/queryClient";
 
@@ -19,259 +24,203 @@ function useUnreadCount() {
   return notifications.filter((n) => !n.read).length;
 }
 
-const TabIcon = ({
-  name,
-  color,
+type BottomTabBarProps = Parameters<
+  NonNullable<React.ComponentProps<typeof Tabs>["tabBar"]>
+>[0];
+
+type IconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
+
+const ICONS: Record<string, { on: IconName; off: IconName }> = {
+  index: { on: "home-variant", off: "home-variant-outline" },
+  feed: { on: "account-group", off: "account-group-outline" },
+  scan: { on: "line-scan", off: "line-scan" },
+  notifications: { on: "bell", off: "bell-outline" },
+  profile: { on: "account", off: "account-outline" },
+};
+
+// The active tab is wider and shows its label; the others are icon-only.
+const ACTIVE_GROW = 2.3;
+const PAD = 8;
+const BAR_HEIGHT = 64;
+
+const TabItem = ({
+  focused,
+  width,
+  label,
+  routeName,
+  badge,
+  c,
+  onPress,
+  onLongPress,
 }: {
-  name: string;
-  color: ColorValue;
-  size: number;
   focused: boolean;
-}) => (
-  <View style={styles.iconContainer}>
-    <MaterialCommunityIcons name={name as any} size={24} color={color as string} />
-  </View>
-);
+  width: number;
+  label: string;
+  routeName: string;
+  badge: number;
+  c: Palette;
+  onPress: () => void;
+  onLongPress: () => void;
+}) => {
+  const w = useSharedValue(width);
+  const on = useSharedValue(focused ? 1 : 0);
+  const reduced = useReducedMotion();
 
-const ScanTabIcon = () => (
-  <View style={styles.scanButton}>
-    <MaterialCommunityIcons name="scan-helper" size={28} color={colors.onPrimary} />
-  </View>
-);
+  useEffect(() => {
+    w.value = reduced ? width : withSpring(width, springs.snappy);
+    on.value = withTiming(focused ? 1 : 0, { duration: reduced ? 0 : 180 });
+  }, [width, focused, reduced, w, on]);
 
-export default function TabsLayout() {
-  const insets = useSafeAreaInsets();
-  const bottomInset = Math.max(insets.bottom, 8);
-  const unreadCount = useUnreadCount();
+  const boxStyle = useAnimatedStyle(() => ({ width: w.value }));
+  const labelStyle = useAnimatedStyle(() => ({ opacity: on.value }));
 
-  return (
-    <Tabs
-      screenOptions={{
-        headerShown: true,
-        header: ({ options, route }) => (
-          <TabHeader title={(options?.title as string) ?? route.name} routeName={route.name} />
-        ),
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textMuted,
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontFamily: fonts.bodySemiBold,
-          marginBottom: 2,
-        },
-        tabBarIconStyle: {
-          overflow: "visible",
-        },
-        tabBarStyle: {
-          borderTopWidth: 0,
-          backgroundColor: colors.surfaceContainerLowest,
-          paddingBottom: bottomInset,
-          paddingTop: 6,
-          height: 58 + bottomInset,
-          shadowColor: colors.onSurface,
-          shadowOpacity: 0.06,
-          shadowRadius: 12,
-          shadowOffset: { width: 0, height: -4 },
-          elevation: 3,
-        },
-      }}
-    >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: "Inicio",
-          headerShown: false,
-          tabBarIcon: ({ color, size, focused }) => <TabIcon name="home-outline" color={color} size={size} focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="feed"
-        options={{
-          title: "Comunidad",
-          headerShown: false,
-          tabBarIcon: ({ color, size, focused }) => <TabIcon name="account-group-outline" color={color} size={size} focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="scan"
-        options={{
-          title: "Escanear",
-          headerShown: false,
-          tabBarIcon: () => <ScanTabIcon />,
-          tabBarLabelStyle: {
-            fontSize: 11,
-            fontFamily: fonts.bodySemiBold,
-            marginBottom: 2,
-            marginTop: 18,
-          },
-        }}
-      />
-      <Tabs.Screen
-        name="notifications"
-        options={{
-          title: "Alertas",
-          headerShown: false,
-          tabBarBadge: unreadCount > 0 ? unreadCount : undefined,
-          tabBarBadgeStyle: {
-            backgroundColor: colors.error,
-            color: "#fff",
-            fontSize: 10,
-            fontFamily: fonts.bodySemiBold,
-            minWidth: 18,
-            height: 18,
-            lineHeight: 14,
-          },
-          tabBarIcon: ({ color, size, focused }) => <TabIcon name="bell-outline" color={color} size={size} focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: "Perfil",
-          headerShown: false,
-          tabBarIcon: ({ color, size, focused }) => <TabIcon name="account-outline" color={color} size={size} focused={focused} />,
-        }}
-      />
-    </Tabs>
-  );
-}
-
-const TabHeader = ({ title, routeName }: { title?: string; routeName: string }) => {
-  const insets = useSafeAreaInsets();
-  const navigation = useNavigation();
-  const user = useAuthStore((state) => state.user);
-  const { data: notifications = [] } = useQuery({
-    queryKey: queryKeys.notifications,
-    queryFn: notificationsApi.list,
-  });
-  const unread = notifications.filter((n) => !n.read).length;
-
-  const showBack = navigation.canGoBack() && !ROOT_TABS.includes(routeName);
-  const isHome = routeName === "index";
+  const icon = ICONS[routeName] ?? ICONS.index;
+  // Scan is the product's core action: it keeps the accent even when inactive.
+  const idle = routeName === "scan" ? c.trufa : c.onPanelMuted;
 
   return (
-    <View style={[styles.header, { paddingTop: Math.max(insets.top, spacing.sm) }]}>
-      {showBack ? (
-        <Pressable style={styles.back} onPress={() => navigation.goBack()}>
-          <MaterialCommunityIcons name="chevron-left" size={26} color={colors.onSurface} />
-        </Pressable>
-      ) : (
-        <View style={styles.headerAvatar}>
-          {user?.avatarUrl ? (
-            <Image source={{ uri: user.avatarUrl }} style={styles.headerAvatarImg} />
-          ) : (
-            <View style={styles.headerAvatarFallback}>
-              <MaterialCommunityIcons name="account" size={20} color={colors.primary} />
-            </View>
+    <Animated.View style={boxStyle}>
+      <Pressable
+        onPress={onPress}
+        onLongPress={onLongPress}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: focused }}
+        accessibilityLabel={badge > 0 ? `${label}, ${badge}` : label}
+        style={styles.item}
+        hitSlop={4}
+      >
+        <View>
+          <MaterialCommunityIcons
+            name={focused ? icon.on : icon.off}
+            size={24}
+            color={focused ? c.onTrufa : idle}
+          />
+          {badge > 0 && (
+            <View style={[styles.badge, { backgroundColor: c.lost, borderColor: focused ? c.trufa : c.panel }]} />
           )}
         </View>
-      )}
-      <View style={styles.headerText}>
-        <Text variant="titleMedium" style={styles.headerTitle}>
-          Hola, {user?.name?.split(" ")[0] ?? "amigo"}
-        </Text>
-        {isHome && (
-          <Text style={styles.headerSub}>Protege a tu perro con su huella nasal</Text>
+        {focused && (
+          <Animated.View style={labelStyle}>
+            <Text style={[styles.label, { color: c.onTrufa }]} numberOfLines={1}>
+              {label}
+            </Text>
+          </Animated.View>
         )}
-        {!isHome && (
-          <Text style={styles.headerSub}>{title}</Text>
+      </Pressable>
+    </Animated.View>
+  );
+};
+
+/** Floating ink tab bar with an amber capsule that slides to the active tab. */
+const TrufaTabBar = ({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) => {
+  const insets = useSafeAreaInsets();
+  const { c, mode } = useAppTheme();
+  const reduced = useReducedMotion();
+  const unread = useUnreadCount();
+  const [barWidth, setBarWidth] = useState(0);
+
+  const count = state.routes.length;
+  const unit = barWidth > 0 ? (barWidth - PAD * 2) / (count - 1 + ACTIVE_GROW) : 0;
+  const capsuleX = useSharedValue(0);
+
+  useEffect(() => {
+    const target = state.index * unit;
+    capsuleX.value = reduced ? target : withSpring(target, springs.snappy);
+  }, [state.index, unit, reduced, capsuleX]);
+
+  const capsuleStyle = useAnimatedStyle(() => ({ transform: [{ translateX: capsuleX.value }] }));
+  const barColor = mode === "dark" ? "#17120E" : c.panel;
+
+  return (
+    <View style={[styles.wrap, { backgroundColor: c.paper, paddingBottom: Math.max(insets.bottom, 12) }]}>
+      <View
+        style={[styles.bar, { backgroundColor: barColor, borderColor: c.panelRule, shadowColor: c.shadow }]}
+        onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
+        accessibilityRole="tablist"
+      >
+        {unit > 0 && (
+          <Animated.View
+            style={[styles.capsule, { width: unit * ACTIVE_GROW, backgroundColor: c.trufa }, capsuleStyle]}
+          />
         )}
+        {unit > 0 &&
+          state.routes.map((route, i) => {
+            const focused = state.index === i;
+            const { options } = descriptors[route.key];
+            const onPress = () => {
+              const event = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
+              if (!focused && !event.defaultPrevented) {
+                haptics.selection();
+                navigateToTab(route.key);
+              }
+            };
+            return (
+              <TabItem
+                key={route.key}
+                focused={focused}
+                width={focused ? unit * ACTIVE_GROW : unit}
+                label={(options.title as string) ?? route.name}
+                routeName={route.name}
+                badge={route.name === "notifications" ? unread : 0}
+                c={c}
+                onPress={onPress}
+                onLongPress={() => emitter.emit({ type: "tabLongPress", target: route.key })}
+              />
+            );
+          })}
       </View>
-      <Link asChild href="/(tabs)/notifications">
-        <Pressable style={styles.headerBell}>
-          <MaterialCommunityIcons name="bell-outline" size={22} color={colors.primary} />
-          {unread > 0 && (
-            <Badge style={styles.headerBadge} size={18}>
-              {unread}
-            </Badge>
-          )}
-        </Pressable>
-      </Link>
     </View>
   );
 };
 
+export default function TabsLayout() {
+  return (
+    <Tabs screenOptions={{ headerShown: false }} tabBar={(props) => <TrufaTabBar {...props} />}>
+      <Tabs.Screen name="index" options={{ title: "Inicio" }} />
+      <Tabs.Screen name="feed" options={{ title: "Comunidad" }} />
+      <Tabs.Screen name="scan" options={{ title: "Escanear" }} />
+      <Tabs.Screen name="notifications" options={{ title: "Alertas" }} />
+      <Tabs.Screen name="profile" options={{ title: "Perfil" }} />
+    </Tabs>
+  );
+}
+
 const styles = StyleSheet.create({
-  iconContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scanButton: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 20,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
-  },
-  header: {
-    backgroundColor: colors.background,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: 12,
+  wrap: { paddingHorizontal: 20, paddingTop: 8 },
+  bar: {
+    height: BAR_HEIGHT,
+    borderRadius: BAR_HEIGHT / 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: PAD,
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    shadowOpacity: 0.28,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 8,
   },
-  headerAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    overflow: "hidden",
-  },
-  headerAvatarImg: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-  },
-  headerAvatarFallback: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.primaryFixed,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerText: {
-    flex: 1,
-  },
-  back: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: {
-    color: colors.onSurface,
-    fontFamily: fonts.headingMedium,
-    fontSize: 16,
-  },
-  headerSub: {
-    color: colors.textMuted,
-    fontFamily: fonts.body,
-    fontSize: 12,
-    marginTop: 1,
-  },
-  headerBell: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.surfaceContainerLow,
-  },
-  headerBadge: {
+  capsule: {
     position: "absolute",
-    top: 4,
-    right: 4,
-    backgroundColor: colors.error,
-    color: colors.onError,
+    left: PAD,
+    top: PAD,
+    bottom: PAD,
+    borderRadius: BAR_HEIGHT / 2,
+  },
+  item: {
+    height: BAR_HEIGHT - PAD * 2,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  label: { fontFamily: fonts.heading, fontSize: 13 },
+  badge: {
+    position: "absolute",
+    top: -1,
+    right: -2,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 2,
   },
 });
-
-const ROOT_TABS = ["index", "scan", "feed", "notifications", "profile"];
