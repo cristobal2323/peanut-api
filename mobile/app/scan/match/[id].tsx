@@ -1,35 +1,46 @@
-import React from "react";
+import React, { useEffect } from "react";
 import {
-  ScrollView,
-  View,
-  StyleSheet,
-  Image,
-  Pressable,
   ActivityIndicator,
+  Image,
   Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
-import { Text } from "react-native-paper";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { ScreenHeader } from "../../../src/components/ScreenHeader";
-import { SectionCard } from "../../../src/components/SectionCard";
-import { StatusBadge } from "../../../src/components/StatusBadge";
-import {
-  ScoreCircle,
-  ConfidenceBar,
-  getConfidenceColor,
-} from "../../../src/components/ConfidenceBar";
-import { IconCircle } from "../../../src/components/IconCircle";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, {
+  FadeInDown,
+  useReducedMotion,
+} from "react-native-reanimated";
 import { api } from "../../../src/api/mockApi";
-import { biometricsApi, isScanEventId, mapScanToMatch } from "../../../src/api/biometrics";
+import {
+  biometricsApi,
+  isScanEventId,
+  mapScanToMatch,
+} from "../../../src/api/biometrics";
 import { usePreferencesStore } from "../../../src/store/preferences";
 import { queryKeys } from "../../../src/lib/queryClient";
-import { colors, fonts, spacing, radii } from "../../../src/theme";
+import { fonts, useAppTheme } from "../../../src/theme";
+import { haptics } from "../../../src/lib/haptics";
+import {
+  Button,
+  ConfidenceDial,
+  DataField,
+  Mono,
+  Stamp,
+  TopBar,
+} from "../../../src/components/passport";
 
 export default function MatchDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { c } = useAppTheme();
+  const reduced = useReducedMotion();
 
   const locale = usePreferencesStore((state) => state.locale);
 
@@ -37,101 +48,179 @@ export default function MatchDetailScreen() {
     queryKey: queryKeys.match(id!),
     queryFn: async () =>
       isScanEventId(id!)
-        ? mapScanToMatch(await biometricsApi.getScan(id!), locale) ?? null
-        : (await api.fetchMatch(id!)) ?? null,
+        ? (mapScanToMatch(await biometricsApi.getScan(id!), locale) ?? null)
+        : ((await api.fetchMatch(id!)) ?? null),
     enabled: !!id,
   });
 
+  const found = !!match;
+  useEffect(() => {
+    if (found) haptics.success();
+  }, [found]);
+
   if (isLoading) {
     return (
-      <View style={styles.center}>
-        <ScreenHeader title="Resultado" />
-        <ActivityIndicator size="large" color={colors.primary} />
+      <View style={[styles.screen, { backgroundColor: c.paper }]}>
+        <TopBar title="Resultado" onBack={() => router.back()} />
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={c.trufa} />
+        </View>
       </View>
     );
   }
 
   if (!match) {
     return (
-      <View style={styles.center}>
-        <ScreenHeader title="Resultado" />
-        <Text style={styles.emptyText}>No se encontró el resultado</Text>
+      <View style={[styles.screen, { backgroundColor: c.paper }]}>
+        <TopBar title="Resultado" onBack={() => router.back()} />
+        <View style={styles.center}>
+          <Text style={[styles.emptyText, { color: c.inkMuted }]}>
+            No se encontró el resultado
+          </Text>
+        </View>
       </View>
     );
   }
 
   const dog = match.registeredDog;
-  const confidenceColor = getConfidenceColor(match.confidence);
+  const tone = (value: number) =>
+    value >= 80 ? c.safe : value >= 60 ? c.trufaDeep : c.lost;
+  const confidenceLabel =
+    match.confidence >= 80
+      ? "Coincidencia alta"
+      : match.confidence >= 60
+        ? "Coincidencia probable"
+        : "Coincidencia baja";
+  const sexLabel =
+    dog.sex === "male" ? "Macho" : dog.sex === "female" ? "Hembra" : "—";
+  const sizeLabel =
+    dog.size === "small"
+      ? "Pequeño"
+      : dog.size === "medium"
+        ? "Mediano"
+        : dog.size === "large"
+          ? "Grande"
+          : "—";
+  const enter = (i: number) =>
+    reduced
+      ? undefined
+      : FadeInDown.delay(200 + i * 80)
+          .springify()
+          .damping(20)
+          .stiffness(170);
 
   return (
-    <View style={styles.screen}>
-      <ScreenHeader title="Resultado" />
-      <ScrollView
-        contentContainerStyle={styles.content}
+    <View style={[styles.screen, { backgroundColor: c.paper }]}>
+      <TopBar title="Resultado" onBack={() => router.back()} />
+      <Animated.ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: insets.bottom + 32 },
+        ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Hero */}
-        <View style={styles.heroWrap}>
-          {dog.photo ? (
-            <Image source={{ uri: dog.photo }} style={styles.heroImage} />
-          ) : (
-            <View style={[styles.heroImage, styles.heroPlaceholder]}>
-              <MaterialCommunityIcons
-                name="dog"
-                size={64}
-                color={colors.textMuted}
-              />
-            </View>
-          )}
-          <StatusBadge variant="match" size="lg" style={styles.heroBadge} />
-        </View>
-
-        {/* Score */}
-        <View style={styles.scoreSection}>
-          <ScoreCircle value={match.confidence} size={90} />
-          <Text style={[styles.scoreLabel, { color: confidenceColor }]}>
-            {match.confidence >= 80
-              ? "Coincidencia alta"
-              : match.confidence >= 60
-              ? "Coincidencia probable"
-              : "Coincidencia baja"}
-          </Text>
-        </View>
-
-        {/* Dog info */}
-        <SectionCard title={dog.name}>
-          <Text style={styles.breed}>{dog.breed}</Text>
-          <View style={styles.grid}>
-            <GridItem icon="gender-male-female" label="Sexo" value={dog.sex === "male" ? "Macho" : dog.sex === "female" ? "Hembra" : "—"} />
-            <GridItem icon="calendar" label="Edad" value={dog.age ? `${dog.age} años` : "—"} />
-            <GridItem icon="palette" label="Color" value={dog.color ?? "—"} />
-            <GridItem icon="ruler" label="Tamaño" value={dog.size === "small" ? "Pequeño" : dog.size === "medium" ? "Mediano" : dog.size === "large" ? "Grande" : "—"} />
+        {/* Dial with the dog in the centre */}
+        <View style={styles.dialWrap}>
+          <ConfidenceDial
+            value={match.confidence}
+            size={230}
+            color={tone(match.confidence)}
+            hideValue
+          />
+          <View style={styles.dialPhotoWrap} pointerEvents="none">
+            {dog.photo ? (
+              <Image source={{ uri: dog.photo }} style={styles.dialPhoto} />
+            ) : (
+              <View
+                style={[
+                  styles.dialPhoto,
+                  styles.photoFallback,
+                  { backgroundColor: c.paperSunk },
+                ]}
+              >
+                <MaterialCommunityIcons
+                  name="dog"
+                  size={56}
+                  color={c.inkFaint}
+                />
+              </View>
+            )}
           </View>
-        </SectionCard>
+        </View>
+
+        <View style={styles.heading}>
+          <View style={styles.stampRow}>
+            <Stamp label="Coincidencia" color={c.trufaDeep} delay={1300} />
+          </View>
+          <Text style={[styles.confidence, { color: tone(match.confidence) }]}>
+            {match.confidence}%
+            <Text style={[styles.confidenceLabel, { color: c.inkMuted }]}>
+              {" "}
+              {confidenceLabel}
+            </Text>
+          </Text>
+          <Text
+            style={[styles.title, { color: c.ink }]}
+            numberOfLines={2}
+            adjustsFontSizeToFit
+          >
+            Es <Text style={styles.titleItalic}>{dog.name}</Text>
+          </Text>
+          {!!dog.breed && (
+            <Text style={[styles.breed, { color: c.inkMuted }]}>
+              {dog.breed}
+            </Text>
+          )}
+        </View>
+
+        <Animated.View
+          entering={enter(0)}
+          style={[styles.grid, { borderColor: c.rule }]}
+        >
+          <DataField label="Sexo" value={sexLabel} />
+          <DataField label="Edad" value={dog.age ? `${dog.age} años` : "—"} />
+          <View style={[styles.gridRule, { backgroundColor: c.rule }]} />
+          <DataField label="Color" value={dog.color ?? "—"} />
+          <DataField label="Tamaño" value={sizeLabel} />
+        </Animated.View>
 
         {/* Breakdown */}
-        <SectionCard title="Desglose de coincidencia">
-          <View style={styles.breakdownList}>
-            {match.breakdown.map((item) => (
-              <View key={item.label} style={styles.breakdownItem}>
-                <Text style={styles.breakdownLabel}>{item.label}</Text>
-                <ConfidenceBar value={item.value} height={10} showScore={false} />
+        <Animated.View entering={enter(1)} style={styles.section}>
+          <Mono color={c.inkFaint}>DESGLOSE DE COINCIDENCIA</Mono>
+          {match.breakdown.map((item) => (
+            <View key={item.label} style={styles.breakdownItem}>
+              <View style={styles.breakdownHead}>
+                <Text style={[styles.breakdownLabel, { color: c.ink }]}>
+                  {item.label}
+                </Text>
                 <Text
-                  style={[
-                    styles.breakdownValue,
-                    { color: getConfidenceColor(item.value) },
-                  ]}
+                  style={[styles.breakdownValue, { color: tone(item.value) }]}
                 >
                   {item.value}%
                 </Text>
               </View>
-            ))}
-          </View>
-        </SectionCard>
+              <View style={[styles.track, { backgroundColor: c.rule }]}>
+                <View
+                  style={[
+                    styles.trackFill,
+                    {
+                      width: `${Math.max(0, Math.min(100, item.value))}%`,
+                      backgroundColor: tone(item.value),
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+          ))}
+        </Animated.View>
 
         {/* Owner */}
         {match.owner && (
-          <SectionCard title="Dueño">
+          <Animated.View
+            entering={enter(2)}
+            style={[styles.owner, { backgroundColor: c.panel }]}
+          >
+            <Mono color={c.onPanelMuted}>DUEÑO</Mono>
             <View style={styles.ownerRow}>
               {match.owner.avatar ? (
                 <Image
@@ -139,215 +228,132 @@ export default function MatchDetailScreen() {
                   style={styles.ownerAvatar}
                 />
               ) : (
-                <IconCircle icon="account" color={colors.primary} size={48} />
+                <View
+                  style={[
+                    styles.ownerAvatar,
+                    styles.photoFallback,
+                    { backgroundColor: c.panelRaised },
+                  ]}
+                >
+                  <MaterialCommunityIcons
+                    name="account"
+                    size={24}
+                    color={c.onPanelMuted}
+                  />
+                </View>
               )}
-              <View style={{ flex: 1 }}>
-                <Text style={styles.ownerName}>{match.owner.name}</Text>
+              <View style={styles.ownerText}>
+                <Text style={[styles.ownerName, { color: c.onPanel }]}>
+                  {match.owner.name}
+                </Text>
                 {match.owner.phone && (
-                  <Text style={styles.ownerPhone}>{match.owner.phone}</Text>
+                  <Text style={[styles.ownerPhone, { color: c.onPanelMuted }]}>
+                    {match.owner.phone}
+                  </Text>
                 )}
               </View>
             </View>
             {match.owner.phone && (
-              <Pressable
-                style={styles.contactBtn}
+              <Button
+                label="Contactar"
+                icon="phone"
+                variant="accent"
+                style={styles.contact}
                 onPress={() =>
-                  Linking.openURL(`tel:${match.owner!.phone!.replace(/\s/g, "")}`)
+                  Linking.openURL(
+                    `tel:${match.owner!.phone!.replace(/\s/g, "")}`,
+                  )
                 }
-              >
-                <MaterialCommunityIcons
-                  name="phone"
-                  size={18}
-                  color="#ffffff"
-                />
-                <Text style={styles.contactBtnText}>Contactar</Text>
-              </Pressable>
+              />
             )}
-          </SectionCard>
+          </Animated.View>
         )}
 
-        {/* Actions */}
-        <View style={styles.actions}>
-          <Pressable
-            style={styles.btnPrimary}
+        <Animated.View entering={enter(3)} style={styles.actions}>
+          <Button
+            label="Ver perfil completo"
             onPress={() =>
               router.push({ pathname: "/dog/[id]", params: { id: dog.id } })
             }
-          >
-            <Text style={styles.btnPrimaryText}>Ver perfil completo</Text>
-          </Pressable>
+          />
           <Pressable
-            style={styles.btnGhost}
+            accessibilityRole="button"
             onPress={() => router.replace("/(tabs)")}
+            hitSlop={10}
+            style={styles.ghost}
           >
-            <Text style={styles.btnGhostText}>Volver al inicio</Text>
+            <Text style={[styles.ghostText, { color: c.inkMuted }]}>
+              Volver al inicio
+            </Text>
           </Pressable>
-        </View>
-      </ScrollView>
-    </View>
-  );
-}
-
-function GridItem({
-  icon,
-  label,
-  value,
-}: {
-  icon: string;
-  label: string;
-  value: string;
-}) {
-  return (
-    <View style={styles.gridItem}>
-      <MaterialCommunityIcons
-        name={icon as any}
-        size={18}
-        color={colors.textMuted}
-      />
-      <Text style={styles.gridLabel}>{label}</Text>
-      <Text style={styles.gridValue}>{value}</Text>
+        </Animated.View>
+      </Animated.ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  center: {
-    flex: 1,
-    backgroundColor: colors.background,
+  screen: { flex: 1 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  emptyText: { fontFamily: fonts.body, fontSize: 16 },
+  content: { paddingHorizontal: 20, paddingTop: 8 },
+  dialWrap: { alignSelf: "center", width: 230, height: 230 },
+  dialPhotoWrap: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     alignItems: "center",
     justifyContent: "center",
   },
-  content: {
-    padding: spacing.lg,
-    paddingBottom: spacing.xxl,
-    gap: spacing.md,
+  dialPhoto: { width: 168, height: 168, borderRadius: 84 },
+  photoFallback: { alignItems: "center", justifyContent: "center" },
+  stampRow: { flexDirection: "row", justifyContent: "center" },
+  heading: { alignItems: "center", marginTop: 18 },
+  confidence: { fontFamily: fonts.monoMedium, fontSize: 22, marginTop: 14 },
+  confidenceLabel: { fontFamily: fonts.bodyMedium, fontSize: 14 },
+  title: {
+    fontFamily: fonts.displayMedium,
+    fontSize: 40,
+    lineHeight: 44,
+    textAlign: "center",
+    marginTop: 6,
   },
-  emptyText: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.textMuted,
-  },
-
-  // Hero
-  heroWrap: { borderRadius: radii.xl, overflow: "hidden" },
-  heroImage: { width: "100%", height: 220, backgroundColor: colors.surfaceContainer },
-  heroPlaceholder: { alignItems: "center", justifyContent: "center" },
-  heroBadge: { position: "absolute", top: spacing.md, right: spacing.md },
-
-  // Score
-  scoreSection: { alignItems: "center", gap: spacing.sm, paddingVertical: spacing.sm },
-  scoreLabel: { fontFamily: fonts.headingMedium, fontSize: 16 },
-
-  // Dog info
-  breed: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.textSecondary,
-    marginBottom: spacing.md,
-  },
+  titleItalic: { fontFamily: fonts.displayItalic },
+  breed: { fontFamily: fonts.bodyMedium, fontSize: 16, marginTop: 2 },
   grid: {
+    marginTop: 24,
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: spacing.sm,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
   },
-  gridItem: {
-    width: "47%",
+  gridRule: { width: "100%", height: 1 },
+  section: { marginTop: 24 },
+  breakdownItem: { marginTop: 14 },
+  breakdownHead: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.xs,
-    backgroundColor: colors.surfaceContainerLow,
-    borderRadius: radii.sm,
-    padding: spacing.sm,
+    justifyContent: "space-between",
+    alignItems: "baseline",
   },
-  gridLabel: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textMuted,
-  },
-  gridValue: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
-    color: colors.onSurface,
-    marginLeft: "auto",
-  },
-
-  // Breakdown
-  breakdownList: { gap: spacing.md },
-  breakdownItem: { gap: 4 },
-  breakdownLabel: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.onSurface,
-  },
-  breakdownValue: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
-    textAlign: "right",
-  },
-
-  // Owner
+  breakdownLabel: { fontFamily: fonts.bodySemiBold, fontSize: 15 },
+  breakdownValue: { fontFamily: fonts.monoMedium, fontSize: 14 },
+  track: { height: 4, borderRadius: 2, marginTop: 8, overflow: "hidden" },
+  trackFill: { height: 4, borderRadius: 2 },
+  owner: { marginTop: 28, borderRadius: 28, padding: 22 },
   ownerRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.md,
-    marginBottom: spacing.md,
+    gap: 14,
+    marginTop: 14,
   },
-  ownerAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.surfaceContainer,
-  },
-  ownerName: {
-    fontFamily: fonts.headingMedium,
-    fontSize: 15,
-    color: colors.onSurface,
-  },
-  ownerPhone: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  contactBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-    backgroundColor: colors.tertiary,
-    paddingVertical: 12,
-    borderRadius: radii.md,
-  },
-  contactBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: "#ffffff",
-  },
-
-  // Actions
-  actions: { gap: spacing.sm, marginTop: spacing.sm },
-  btnPrimary: {
-    backgroundColor: colors.primary,
-    paddingVertical: 14,
-    borderRadius: radii.md,
-    alignItems: "center",
-  },
-  btnPrimaryText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: "#ffffff",
-  },
-  btnGhost: {
-    paddingVertical: 14,
-    borderRadius: radii.md,
-    alignItems: "center",
-    borderWidth: 1.5,
-    borderColor: colors.outline,
-  },
-  btnGhostText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.textSecondary,
-  },
+  ownerAvatar: { width: 52, height: 52, borderRadius: 26 },
+  ownerText: { flex: 1 },
+  ownerName: { fontFamily: fonts.heading, fontSize: 18 },
+  ownerPhone: { fontFamily: fonts.mono, fontSize: 13, marginTop: 3 },
+  contact: { marginTop: 18 },
+  actions: { marginTop: 28, gap: 12 },
+  ghost: { alignSelf: "center", paddingVertical: 8 },
+  ghostText: { fontFamily: fonts.bodySemiBold, fontSize: 14 },
 });

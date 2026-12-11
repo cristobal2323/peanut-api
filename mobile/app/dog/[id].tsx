@@ -1,31 +1,35 @@
 import React, { useState } from "react";
-import {
-  ScrollView,
-  StyleSheet,
-  View,
-  Image,
-  Pressable,
-  Dimensions,
-  Alert,
-} from "react-native";
-import { useLocalSearchParams, useRouter, Link } from "expo-router";
+import { Alert, Image, StyleSheet, Text, View } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Text } from "react-native-paper";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
-import { ScreenHeader } from "../../src/components/ScreenHeader";
-import { StatusBadge } from "../../src/components/StatusBadge";
-import { SectionCard } from "../../src/components/SectionCard";
-import { IconCircle } from "../../src/components/IconCircle";
-import { spacing, colors, fonts, radii } from "../../src/theme";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, {
+  Extrapolation,
+  FadeInDown,
+  interpolate,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+} from "react-native-reanimated";
+import { fonts, useAppTheme } from "../../src/theme";
 import { dogsApi, mapApiDogToDog } from "../../src/api/dogs";
 import { lostReportsApi } from "../../src/api/lostReports";
 import { queryKeys } from "../../src/lib/queryClient";
 import { usePreferencesStore } from "../../src/store/preferences";
 import { useTranslation } from "../../src/i18n";
+import {
+  Button,
+  CircleButton,
+  DataField,
+  Mono,
+  NosePrint,
+  Stamp,
+  seedFromId,
+} from "../../src/components/passport";
 
-const HERO_HEIGHT = 320;
-const { width: SCREEN_WIDTH } = Dimensions.get("window");
+const HERO_HEIGHT = 400;
 
 export default function DogDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -35,6 +39,36 @@ export default function DogDetailScreen() {
   const { t } = useTranslation();
   const [deleting, setDeleting] = useState(false);
   const [resolving, setResolving] = useState(false);
+  const insets = useSafeAreaInsets();
+  const { c } = useAppTheme();
+  const reduced = useReducedMotion();
+  const scrollY = useSharedValue(0);
+
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
+
+  // Parallax: the photo moves at half speed and stretches on overscroll.
+  const heroStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateY: interpolate(
+          scrollY.value,
+          [-200, 0, HERO_HEIGHT],
+          [-100, 0, HERO_HEIGHT * 0.45],
+          Extrapolation.CLAMP,
+        ),
+      },
+      {
+        scale: interpolate(
+          scrollY.value,
+          [-200, 0],
+          [1.5, 1],
+          Extrapolation.CLAMP,
+        ),
+      },
+    ],
+  }));
 
   const { data: apiDog, isLoading } = useQuery({
     queryKey: queryKeys.dog(id),
@@ -54,9 +88,11 @@ export default function DogDetailScreen() {
           onPress: async () => {
             setResolving(true);
             try {
-              const { items: mine } = await lostReportsApi.listMine({ take: 100 });
+              const { items: mine } = await lostReportsApi.listMine({
+                take: 100,
+              });
               const active = mine.find(
-                (r) => r.dogId === id && r.status === "ACTIVE"
+                (r) => r.dogId === id && r.status === "ACTIVE",
               );
               if (!active) {
                 Alert.alert("Error", t("reportLost.markAsFoundErrorNoReport"));
@@ -69,13 +105,16 @@ export default function DogDetailScreen() {
               qc.invalidateQueries({ queryKey: queryKeys.lostReportsMine });
               Alert.alert("Listo", t("reportLost.markAsFoundSuccess"));
             } catch (e: any) {
-              Alert.alert("Error", e?.message ?? "No pudimos actualizar la alerta");
+              Alert.alert(
+                "Error",
+                e?.message ?? "No pudimos actualizar la alerta",
+              );
             } finally {
               setResolving(false);
             }
           },
         },
-      ]
+      ],
     );
   };
 
@@ -96,519 +135,331 @@ export default function DogDetailScreen() {
               qc.removeQueries({ queryKey: queryKeys.dog(id) });
               router.back();
             } catch (e: any) {
-              Alert.alert("Error", e?.message ?? "No pudimos eliminar el perro");
+              Alert.alert(
+                "Error",
+                e?.message ?? "No pudimos eliminar el perro",
+              );
             } finally {
               setDeleting(false);
             }
           },
         },
-      ]
+      ],
     );
   };
 
-  if (isLoading || !dog) {
+  if (isLoading || !dog || !apiDog) {
     return (
-      <View style={styles.loading}>
-        <Text style={styles.loadingText}>Cargando perro...</Text>
+      <View style={[styles.loading, { backgroundColor: c.paper }]}>
+        <NosePrint seed={5} size={110} color={c.trufaDeep} />
+        <Mono color={c.inkFaint} style={styles.loadingText}>
+          CARGANDO PASAPORTE
+        </Mono>
       </View>
     );
   }
 
   const isLost = dog.status === "lost";
-  const status = isLost ? "lost" : "safe";
+  const code = dog.id.replace(/-/g, "").slice(0, 4).toUpperCase();
+  const registered = new Date(apiDog.createdAt);
+  const registeredLabel = Number.isNaN(registered.getTime())
+    ? undefined
+    : registered.toLocaleDateString(locale === "en" ? "en-US" : "es-CL", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      });
+  const sexLabel =
+    dog.sex === "male" ? "Macho" : dog.sex === "female" ? "Hembra" : "—";
+  const ageLabel =
+    dog.age == null
+      ? "—"
+      : dog.age < 1
+        ? "Menos de 1 año"
+        : `${dog.age} ${dog.age === 1 ? "año" : "años"}`;
+  const sizeLabel =
+    dog.size === "small"
+      ? "Pequeño"
+      : dog.size === "medium"
+        ? "Mediano"
+        : dog.size === "large"
+          ? "Grande"
+          : "—";
+  const enter = (i: number) =>
+    reduced
+      ? undefined
+      : FadeInDown.delay(120 + i * 70)
+          .springify()
+          .damping(20)
+          .stiffness(170);
 
   return (
-    <View style={styles.screen}>
-      <ScrollView
-        contentContainerStyle={styles.content}
+    <View style={[styles.screen, { backgroundColor: c.paper }]}>
+      <Animated.ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
       >
         {/* ── Hero ── */}
         <View style={styles.hero}>
-          {dog.photo ? (
-            <Image source={{ uri: dog.photo }} style={styles.heroImage} />
-          ) : (
-            <View style={[styles.heroImage, styles.heroPlaceholder]}>
-              <MaterialCommunityIcons name="dog" size={80} color={colors.outlineVariant} />
-            </View>
-          )}
-          <LinearGradient
-            colors={["rgba(0,0,0,0.4)", "transparent", "rgba(0,0,0,0.1)"]}
-            style={StyleSheet.absoluteFill}
-          />
-        </View>
-
-        {/* ── White overlap card ── */}
-        <View style={styles.overlapCard}>
-          <View style={styles.titleRow}>
-            <View style={styles.titleCol}>
-              <Text style={styles.dogName}>{dog.name}</Text>
-              <Text style={styles.dogBreed}>{dog.breed}</Text>
-            </View>
-            <StatusBadge variant={status} size="lg" />
-          </View>
-
-          {/* 2x2 grid */}
-          <View style={styles.grid}>
-            <GridItem icon="gender-male-female" label="Sexo" value={dog.sex === "male" ? "Macho" : dog.sex === "female" ? "Hembra" : "—"} />
-            <GridItem icon="cake-variant-outline" label="Edad" value={dog.age != null ? `${dog.age} años` : "—"} />
-            <GridItem icon="palette-outline" label="Color" value={dog.color ?? "—"} />
-            <GridItem icon="ruler" label="Tamaño" value={
-              dog.size === "small" ? "Pequeño" :
-              dog.size === "medium" ? "Mediano" :
-              dog.size === "large" ? "Grande" : "—"
-            } />
-          </View>
-
-          {/* Microchip pill */}
-          {dog.microchip && (
-            <View style={styles.microchipRow}>
-              <MaterialCommunityIcons name="chip" size={18} color={colors.primary} />
-              <Text style={styles.microchipText}>Microchip: {dog.microchip}</Text>
-            </View>
-          )}
-
-          {/* Action buttons */}
-          <View style={styles.actionRow}>
-            <Link href={{ pathname: "/scan/nose", params: { dogId: dog.id } }} asChild>
-              <Pressable style={styles.btnPrimary}>
-                <MaterialCommunityIcons name="line-scan" size={18} color="#ffffff" />
-                <Text style={styles.btnPrimaryText}>Actualizar trufa</Text>
-              </Pressable>
-            </Link>
-            {isLost ? (
-              <Pressable
-                style={[styles.btnSuccess, resolving && styles.btnDisabled]}
-                onPress={confirmResolve}
-                disabled={resolving}
+          <Animated.View style={[StyleSheet.absoluteFill, heroStyle]}>
+            {dog.photo ? (
+              <Image
+                source={{ uri: dog.photo }}
+                style={styles.heroImage}
+                accessibilityLabel={dog.name}
+              />
+            ) : (
+              <View
+                style={[
+                  styles.heroImage,
+                  styles.heroPlaceholder,
+                  { backgroundColor: c.paperSunk },
+                ]}
               >
                 <MaterialCommunityIcons
-                  name="check-circle-outline"
-                  size={18}
-                  color="#ffffff"
+                  name="dog"
+                  size={88}
+                  color={c.inkFaint}
                 />
-                <Text style={styles.btnSuccessText}>
-                  {resolving
-                    ? t("reportLost.markAsFoundUpdating")
-                    : t("reportLost.markAsFound")}
-                </Text>
-              </Pressable>
-            ) : (
-              <Link href={{ pathname: "/report-lost/[dogId]", params: { dogId: dog.id } }} asChild>
-                <Pressable style={styles.btnDanger}>
-                  <MaterialCommunityIcons name="alert-circle-outline" size={18} color={colors.error} />
-                  <Text style={styles.btnDangerText}>Reportar perdido</Text>
-                </Pressable>
-              </Link>
+              </View>
             )}
-          </View>
+          </Animated.View>
         </View>
 
-        {/* ── Información adicional ── */}
-        <View style={styles.body}>
-          <SectionCard title="Información adicional">
-            <InfoRow icon="calendar-outline" label="Registrado el" value="hace 2 meses" color={colors.primary} />
-            <InfoRow icon="line-scan" label="Última escaneada" value="hace 5 días" color={colors.tertiary} />
-            <InfoRow icon="phone-outline" label="Contacto" value="+56 9 1234 5678" color={colors.secondary} last />
-          </SectionCard>
-
-          <SectionCard title="Rasgos distintivos">
-            <Text style={styles.paragraph}>
-              Mancha blanca en la frente, cola con punta blanca y un colmillo más
-              corto que el otro. Le encantan los snacks y responde a su nombre.
-            </Text>
-          </SectionCard>
-
-          <SectionCard title="Historial de escaneos">
-            <View style={styles.timeline}>
-              <TimelineItem date="2026-04-01" text="Trufa actualizada" first />
-              <TimelineItem date="2026-02-15" text="Perfil completado" />
-              <TimelineItem date="2026-02-15" text="Cuenta creada" last />
+        {/* ── Passport sheet ── */}
+        <View style={[styles.sheet, { backgroundColor: c.paper }]}>
+          <View style={styles.titleRow}>
+            <View style={styles.titleCol}>
+              <Mono color={c.inkFaint}>PASAPORTE CANINO</Mono>
+              <Text
+                style={[styles.dogName, { color: c.ink }]}
+                numberOfLines={2}
+                adjustsFontSizeToFit
+                minimumFontScale={0.6}
+              >
+                {dog.name}
+              </Text>
+              {!!dog.breed && (
+                <Text style={[styles.dogBreed, { color: c.inkMuted }]}>
+                  {dog.breed}
+                </Text>
+              )}
             </View>
-          </SectionCard>
-
-          <Pressable
-            style={[styles.deleteRow, deleting && styles.deleteRowDisabled]}
-            onPress={confirmDelete}
-            disabled={deleting}
-          >
-            <MaterialCommunityIcons
-              name="trash-can-outline"
-              size={18}
-              color={colors.error}
-            />
-            <Text style={styles.deleteRowText}>
-              {deleting ? "Eliminando..." : "Eliminar este perro"}
-            </Text>
-          </Pressable>
-        </View>
-      </ScrollView>
-
-      <ScreenHeader
-        variant="overlay"
-        right={
-          <View style={styles.headerActions}>
-            <Link href={{ pathname: "/dog/edit/[id]", params: { id: dog.id } }} asChild>
-              <Pressable style={styles.editButton}>
-                <MaterialCommunityIcons name="pencil" size={20} color="#ffffff" />
-              </Pressable>
-            </Link>
-            <Pressable
-              style={styles.deleteHeaderButton}
-              onPress={confirmDelete}
-              disabled={deleting}
-            >
-              <MaterialCommunityIcons
-                name="trash-can-outline"
-                size={20}
-                color="#ffffff"
+            <View style={styles.stampWrap}>
+              <Stamp
+                label={isLost ? "Perdido" : "Seguro"}
+                color={isLost ? c.lost : c.safe}
+                landKey={dog.status}
+                delay={420}
               />
-            </Pressable>
+            </View>
           </View>
-        }
-      />
-    </View>
-  );
-}
 
-// ─── Sub-components ─────────────────────────────────
-function GridItem({ icon, label, value }: { icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string; value: string }) {
-  return (
-    <View style={styles.gridItem}>
-      <View style={styles.gridIconBox}>
-        <MaterialCommunityIcons name={icon} size={18} color={colors.primary} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={styles.gridLabel}>{label}</Text>
-        <Text style={styles.gridValue}>{value}</Text>
-      </View>
-    </View>
-  );
-}
+          {/* Biometric panel */}
+          <Animated.View
+            entering={enter(0)}
+            style={[styles.bioPanel, { backgroundColor: c.panel }]}
+          >
+            <View style={styles.bioRow}>
+              <View style={styles.bioText}>
+                <Mono color={c.onPanelMuted}>HUELLA NASAL</Mono>
+                <Text style={[styles.bioId, { color: c.onPanel }]}>
+                  TRF-{code}
+                </Text>
+                <View style={styles.bioFields}>
+                  {!!dog.microchip && (
+                    <View>
+                      <Mono color={c.onPanelMuted}>MICROCHIP</Mono>
+                      <Text style={[styles.bioValue, { color: c.onPanel }]}>
+                        {dog.microchip}
+                      </Text>
+                    </View>
+                  )}
+                  {!!registeredLabel && (
+                    <View>
+                      <Mono color={c.onPanelMuted}>REGISTRO</Mono>
+                      <Text style={[styles.bioValue, { color: c.onPanel }]}>
+                        {registeredLabel.toUpperCase()}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              </View>
+              <NosePrint
+                seed={seedFromId(dog.id)}
+                size={112}
+                color={c.trufa}
+                delay={300}
+              />
+            </View>
+            <Mono
+              color={c.onPanelMuted}
+              style={[styles.mrz, { borderColor: c.panelRule }]}
+            >
+              {`TRF<${dog.name.toUpperCase().replace(/\s+/g, "<")}<<<<<<<<${code}`}
+            </Mono>
+          </Animated.View>
 
-function InfoRow({
-  icon,
-  label,
-  value,
-  color,
-  last,
-}: {
-  icon: keyof typeof MaterialCommunityIcons.glyphMap;
-  label: string;
-  value: string;
-  color: string;
-  last?: boolean;
-}) {
-  return (
-    <View style={[styles.infoRow, !last && styles.infoRowDivider]}>
-      <IconCircle icon={icon} color={color} size={36} />
-      <View style={{ flex: 1 }}>
-        <Text style={styles.infoLabel}>{label}</Text>
-        <Text style={styles.infoValue}>{value}</Text>
-      </View>
-    </View>
-  );
-}
+          {/* Data grid */}
+          <Animated.View
+            entering={enter(1)}
+            style={[styles.grid, { borderColor: c.rule }]}
+          >
+            <DataField label="Sexo" value={sexLabel} />
+            <DataField label="Edad" value={ageLabel} />
+            <View style={[styles.gridRule, { backgroundColor: c.rule }]} />
+            <DataField label="Color" value={dog.color ?? "—"} />
+            <DataField label="Tamaño" value={sizeLabel} />
+          </Animated.View>
 
-function TimelineItem({ date, text, first, last }: { date: string; text: string; first?: boolean; last?: boolean }) {
-  return (
-    <View style={styles.timelineItem}>
-      <View style={styles.timelineBar}>
-        {!first && <View style={styles.timelineLine} />}
-        <View style={styles.timelineDot} />
-        {!last && <View style={[styles.timelineLine, { flex: 1 }]} />}
-      </View>
-      <View style={styles.timelineText}>
-        <Text style={styles.timelineTextLabel}>{text}</Text>
-        <Text style={styles.timelineTextDate}>{date}</Text>
+          {!!apiDog.notes && (
+            <Animated.View entering={enter(2)} style={styles.notes}>
+              <Mono color={c.inkFaint}>NOTAS</Mono>
+              <Text style={[styles.paragraph, { color: c.inkMuted }]}>
+                {apiDog.notes}
+              </Text>
+            </Animated.View>
+          )}
+
+          {/* Actions */}
+          <Animated.View entering={enter(3)} style={styles.actions}>
+            <Button
+              label="Actualizar trufa"
+              icon="line-scan"
+              variant="accent"
+              onPress={() =>
+                router.push({
+                  pathname: "/scan/nose",
+                  params: { dogId: dog.id },
+                })
+              }
+            />
+            {isLost ? (
+              <Button
+                label={
+                  resolving
+                    ? t("reportLost.markAsFoundUpdating")
+                    : t("reportLost.markAsFound")
+                }
+                icon="check-circle-outline"
+                variant="safe"
+                loading={resolving}
+                onPress={confirmResolve}
+              />
+            ) : (
+              <Button
+                label="Reportar perdido"
+                icon="alert-circle-outline"
+                variant="danger"
+                onPress={() =>
+                  router.push({
+                    pathname: "/report-lost/[dogId]",
+                    params: { dogId: dog.id },
+                  })
+                }
+              />
+            )}
+            <Button
+              label={deleting ? "Eliminando..." : "Eliminar este perro"}
+              icon="trash-can-outline"
+              variant="outline"
+              disabled={deleting}
+              onPress={confirmDelete}
+            />
+          </Animated.View>
+        </View>
+      </Animated.ScrollView>
+
+      {/* Floating header */}
+      <View
+        style={[styles.header, { top: insets.top + 8 }]}
+        pointerEvents="box-none"
+      >
+        <CircleButton
+          icon="arrow-left"
+          label="Volver"
+          tone="glass"
+          onPress={() => router.back()}
+        />
+        <View style={styles.headerActions}>
+          <CircleButton
+            icon="pencil-outline"
+            label="Editar perro"
+            tone="glass"
+            onPress={() =>
+              router.push({
+                pathname: "/dog/edit/[id]",
+                params: { id: dog.id },
+              })
+            }
+          />
+        </View>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  loading: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.background,
-  },
-  loadingText: {
-    color: colors.textMuted,
-    fontFamily: fonts.body,
-  },
-  content: {
-    paddingBottom: 60,
-  },
-
-  // Hero
-  hero: {
-    height: HERO_HEIGHT,
-    width: SCREEN_WIDTH,
-    backgroundColor: colors.surfaceContainerHigh,
-  },
-  heroImage: {
-    width: "100%",
-    height: "100%",
-  },
-  heroPlaceholder: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerActions: {
-    flexDirection: "row",
-    gap: spacing.sm,
-  },
-  editButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "rgba(0,0,0,0.4)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  deleteHeaderButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "rgba(239,68,68,0.7)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  deleteRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-    paddingVertical: 14,
-    borderRadius: radii.md,
-    borderWidth: 1.5,
-    borderColor: colors.error,
-    marginTop: spacing.sm,
-  },
-  deleteRowDisabled: {
-    opacity: 0.5,
-  },
-  deleteRowText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.error,
-  },
-
-  // Overlap card
-  overlapCard: {
-    backgroundColor: colors.surfaceContainerLowest,
+  screen: { flex: 1 },
+  loading: { flex: 1, alignItems: "center", justifyContent: "center" },
+  loadingText: { marginTop: 16 },
+  hero: { height: HERO_HEIGHT, overflow: "hidden" },
+  heroImage: { width: "100%", height: "100%" },
+  heroPlaceholder: { alignItems: "center", justifyContent: "center" },
+  sheet: {
     marginTop: -32,
-    marginHorizontal: spacing.lg,
-    borderRadius: radii.xl,
-    padding: spacing.lg,
-    gap: spacing.md,
-    shadowColor: "#000",
-    shadowOpacity: 0.06,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 6,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 20,
+    paddingTop: 28,
   },
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: spacing.md,
-  },
-  titleCol: {
-    flex: 1,
-  },
+  titleRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  titleCol: { flex: 1, minWidth: 0 },
   dogName: {
-    fontFamily: fonts.heading,
-    fontSize: 28,
-    color: colors.onSurface,
-    lineHeight: 32,
+    fontFamily: fonts.display,
+    fontSize: 46,
+    lineHeight: 50,
+    marginTop: 4,
   },
-  dogBreed: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  grid: {
+  dogBreed: { fontFamily: fonts.bodyMedium, fontSize: 16, marginTop: 2 },
+  stampWrap: { marginTop: 22 },
+  bioPanel: { marginTop: 24, borderRadius: 28, padding: 22 },
+  bioRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  bioText: { flex: 1, minWidth: 0 },
+  bioId: { fontFamily: fonts.monoMedium, fontSize: 24, marginTop: 6 },
+  bioFields: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: spacing.sm + 2,
+    columnGap: 24,
+    rowGap: 12,
+    marginTop: 16,
   },
-  gridItem: {
-    flexBasis: "47%",
+  bioValue: { fontFamily: fonts.monoMedium, fontSize: 13, marginTop: 3 },
+  mrz: { marginTop: 18, paddingTop: 14, borderTopWidth: 1, letterSpacing: 1.6 },
+  grid: {
+    marginTop: 24,
     flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    backgroundColor: colors.surfaceContainerLow,
-    borderRadius: radii.md,
-    padding: spacing.sm + 2,
+    flexWrap: "wrap",
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
   },
-  gridIconBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.primaryContainer,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  gridLabel: {
-    fontFamily: fonts.body,
-    fontSize: 11,
-    color: colors.textMuted,
-  },
-  gridValue: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
-    color: colors.onSurface,
-  },
-  microchipRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    backgroundColor: colors.primaryContainer,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.full,
-    alignSelf: "flex-start",
-  },
-  microchipText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 12,
-    color: colors.onPrimaryContainer,
-  },
-
-  // Actions
-  actionRow: {
-    gap: spacing.sm + 2,
-    marginTop: spacing.sm,
-  },
-  btnPrimary: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-    backgroundColor: colors.primary,
-    paddingVertical: 14,
-    borderRadius: radii.md,
-  },
-  btnPrimaryText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: "#ffffff",
-  },
-  btnDanger: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-    paddingVertical: 14,
-    borderRadius: radii.md,
-    borderWidth: 1.5,
-    borderColor: colors.error,
-  },
-  btnDangerText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.error,
-  },
-  btnSuccess: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-    backgroundColor: colors.tertiary,
-    paddingVertical: 14,
-    borderRadius: radii.md,
-  },
-  btnSuccessText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: "#ffffff",
-  },
-  btnDisabled: {
-    opacity: 0.5,
-  },
-
-  // Body sections
-  body: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    gap: spacing.md,
-  },
-
-  // InfoRow
-  infoRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingVertical: spacing.sm + 2,
-  },
-  infoRowDivider: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.outlineVariant,
-  },
-  infoLabel: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textMuted,
-  },
-  infoValue: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 14,
-    color: colors.onSurface,
-    marginTop: 1,
-  },
-
+  gridRule: { width: "100%", height: 1 },
+  notes: { marginTop: 24 },
   paragraph: {
     fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.textSecondary,
-    lineHeight: 22,
+    fontSize: 16,
+    lineHeight: 24,
+    marginTop: 8,
   },
-
-  // Timeline
-  timeline: {
-    gap: 0,
-  },
-  timelineItem: {
+  actions: { marginTop: 28, gap: 12 },
+  header: {
+    position: "absolute",
+    left: 20,
+    right: 20,
     flexDirection: "row",
-    gap: spacing.md,
-    minHeight: 56,
+    justifyContent: "space-between",
   },
-  timelineBar: {
-    width: 16,
-    alignItems: "center",
-  },
-  timelineLine: {
-    width: 2,
-    backgroundColor: colors.outlineVariant,
-    flex: 1,
-  },
-  timelineDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: colors.primary,
-    marginVertical: 4,
-  },
-  timelineText: {
-    flex: 1,
-    paddingVertical: 2,
-  },
-  timelineTextLabel: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 14,
-    color: colors.onSurface,
-  },
-  timelineTextDate: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
+  headerActions: { flexDirection: "row", gap: 8 },
 });
