@@ -1,87 +1,62 @@
 import React, { useEffect } from "react";
-import { View, StyleSheet, Pressable } from "react-native";
-import { Text } from "react-native-paper";
+import { StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withSpring,
-  withTiming,
-} from "react-native-reanimated";
-import { SectionCard } from "../../src/components/SectionCard";
-import { IconCircle } from "../../src/components/IconCircle";
-import { colors, fonts, spacing, radii } from "../../src/theme";
+import Animated, { FadeInDown, useReducedMotion } from "react-native-reanimated";
+import { fonts, useAppTheme } from "../../src/theme";
+import { haptics } from "../../src/lib/haptics";
+import { Button, NosePrint, Stamp, type IconName } from "../../src/components/passport";
 
 export default function ConfirmationScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-
-  const checkScale = useSharedValue(0);
-  const checkOpacity = useSharedValue(0);
+  const { c } = useAppTheme();
+  const reduced = useReducedMotion();
 
   useEffect(() => {
-    checkOpacity.value = withTiming(1, { duration: 300 });
-    checkScale.value = withSpring(1, { damping: 8, stiffness: 100 });
+    haptics.success();
   }, []);
 
-  const checkStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: checkScale.value }],
-    opacity: checkOpacity.value,
-  }));
+  const enter = (i: number) =>
+    reduced ? undefined : FadeInDown.delay(500 + i * 90).springify().damping(20).stiffness(170);
 
   return (
-    <View style={styles.screen}>
-      <LinearGradient
-        colors={["rgba(16,185,129,0.12)", colors.background, colors.background]}
-        style={StyleSheet.absoluteFill}
-      />
+    <View style={[styles.screen, { backgroundColor: c.paper, paddingTop: insets.top + 40 }]}>
+      <View style={styles.content}>
+        <View style={styles.print}>
+          <NosePrint seed={7} rings={9} size={190} color={c.trufaDeep} />
+        </View>
+        <View style={styles.stamp}>
+          <Stamp label="Registrada" color={c.safe} delay={900} />
+        </View>
 
-      <View style={[styles.content, { paddingTop: insets.top + spacing.xxl }]}>
-        {/* Big check circle */}
-        <Animated.View style={[styles.checkWrap, checkStyle]}>
-          <View style={styles.checkCircle}>
-            <MaterialCommunityIcons name="check" size={72} color="#ffffff" />
-          </View>
+        <Animated.View entering={enter(0)}>
+          <Text style={[styles.title, { color: c.ink }]}>
+            ¡Trufa <Text style={styles.titleItalic}>registrada</Text>!
+          </Text>
+          <Text style={[styles.subtitle, { color: c.inkMuted }]}>
+            La huella biométrica de tu perro está protegida y lista para usarse.
+          </Text>
         </Animated.View>
 
-        <Text style={styles.title}>¡Trufa registrada!</Text>
-        <Text style={styles.subtitle}>
-          La huella biométrica de tu perro está protegida y lista para usarse.
-        </Text>
-
-        <View style={styles.cards}>
-          <SectionCard>
-            <Row icon="shield-check-outline" color={colors.tertiary} title="Seguridad biométrica activa">
-              Tu perro ahora tiene un identificador único e irrepetible.
-            </Row>
-          </SectionCard>
-
-          <SectionCard>
-            <Row icon="map-marker-outline" color={colors.secondary} title="Comunidad alerta">
-              Si lo encuentran, podrán identificarlo en segundos con Trufa ID.
-            </Row>
-          </SectionCard>
-        </View>
+        <Animated.View entering={enter(1)} style={[styles.rows, { borderColor: c.rule }]}>
+          <Row icon="shield-check-outline" color={c.safe} title="Seguridad biométrica activa">
+            Tu perro ahora tiene un identificador único e irrepetible.
+          </Row>
+          <Row icon="map-marker-outline" color={c.found} title="Comunidad alerta">
+            Si lo encuentran, podrán identificarlo en segundos con Trufa ID.
+          </Row>
+        </Animated.View>
       </View>
 
-      <View
-        style={[styles.footer, { paddingBottom: insets.bottom + spacing.lg }]}
-      >
-        <Pressable
-          style={styles.btnPrimary}
-          onPress={() => router.replace("/(tabs)")}
-        >
-          <Text style={styles.btnPrimaryText}>Ir al inicio</Text>
-        </Pressable>
-        <Pressable
-          style={styles.btnGhost}
+      <View style={[styles.footer, { paddingBottom: insets.bottom + 20 }]}>
+        <Button label="Ir al inicio" onPress={() => router.replace("/(tabs)")} />
+        <Button
+          label="Registrar otro perro"
+          variant="outline"
           onPress={() => router.replace("/dog/new")}
-        >
-          <Text style={styles.btnGhostText}>Registrar otro perro</Text>
-        </Pressable>
+        />
       </View>
     </View>
   );
@@ -93,110 +68,35 @@ function Row({
   title,
   children,
 }: {
-  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+  icon: IconName;
   color: string;
   title: string;
   children: string;
 }) {
+  const { c } = useAppTheme();
   return (
-    <View style={rowStyles.row}>
-      <IconCircle icon={icon} color={color} size={44} />
-      <View style={{ flex: 1 }}>
-        <Text style={rowStyles.title}>{title}</Text>
-        <Text style={rowStyles.body}>{children}</Text>
+    <View style={[styles.row, { borderColor: c.rule }]}>
+      <MaterialCommunityIcons name={icon} size={24} color={color} />
+      <View style={styles.rowText}>
+        <Text style={[styles.rowTitle, { color: c.ink }]}>{title}</Text>
+        <Text style={[styles.rowBody, { color: c.inkMuted }]}>{children}</Text>
       </View>
     </View>
   );
 }
 
-const rowStyles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-  },
-  title: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.onSurface,
-  },
-  body: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
-    lineHeight: 17,
-  },
-});
-
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    flex: 1,
-    alignItems: "center",
-    paddingHorizontal: spacing.lg,
-  },
-  checkWrap: {
-    marginBottom: spacing.xl,
-  },
-  checkCircle: {
-    width: 128,
-    height: 128,
-    borderRadius: 64,
-    backgroundColor: colors.tertiary,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: colors.tertiary,
-    shadowOpacity: 0.4,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 12 },
-    elevation: 10,
-  },
-  title: {
-    fontFamily: fonts.heading,
-    fontSize: 30,
-    color: colors.onSurface,
-    textAlign: "center",
-    marginBottom: spacing.sm,
-  },
-  subtitle: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.textMuted,
-    textAlign: "center",
-    lineHeight: 22,
-    marginBottom: spacing.xl,
-    paddingHorizontal: spacing.md,
-  },
-  cards: {
-    gap: spacing.md,
-    width: "100%",
-  },
-  footer: {
-    padding: spacing.lg,
-    gap: spacing.sm + 2,
-  },
-  btnPrimary: {
-    backgroundColor: colors.primary,
-    paddingVertical: 16,
-    borderRadius: radii.md,
-    alignItems: "center",
-  },
-  btnPrimaryText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 16,
-    color: "#ffffff",
-  },
-  btnGhost: {
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  btnGhostText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.primary,
-  },
+  screen: { flex: 1 },
+  content: { flex: 1, paddingHorizontal: 20 },
+  print: { alignItems: "center" },
+  stamp: { flexDirection: "row", justifyContent: "center", marginTop: 4, marginBottom: 18 },
+  title: { fontFamily: fonts.displayMedium, fontSize: 36, lineHeight: 40, textAlign: "center" },
+  titleItalic: { fontFamily: fonts.displayItalic },
+  subtitle: { fontFamily: fonts.body, fontSize: 16, lineHeight: 23, textAlign: "center", marginTop: 8 },
+  rows: { marginTop: 28, borderTopWidth: 1 },
+  row: { flexDirection: "row", gap: 14, paddingVertical: 16, borderBottomWidth: 1 },
+  rowText: { flex: 1 },
+  rowTitle: { fontFamily: fonts.heading, fontSize: 16 },
+  rowBody: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20, marginTop: 2 },
+  footer: { paddingHorizontal: 20, gap: 12 },
 });

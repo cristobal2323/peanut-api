@@ -1,16 +1,15 @@
 import React from "react";
-import { ScrollView, View, StyleSheet, Pressable } from "react-native";
-import { Text } from "react-native-paper";
-import { Link, useRouter } from "expo-router";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
-import { ScreenHeader } from "../../src/components/ScreenHeader";
-import { IconCircle } from "../../src/components/IconCircle";
-import { InfoTip } from "../../src/components/InfoTip";
-import { colors, fonts, spacing, radii } from "../../src/theme";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { fonts, useAppTheme } from "../../src/theme";
+import { Mono, NavRow, TopBar } from "../../src/components/passport";
 
 export default function IdentifyScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { c } = useAppTheme();
 
   const pickImageAndSearch = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -26,144 +25,51 @@ export default function IdentifyScreen() {
   };
 
   return (
-    <View style={styles.screen}>
-      <ScreenHeader title="Identificar perro" />
-
+    <View style={[styles.screen, { backgroundColor: c.paper }]}>
+      <TopBar title="Identificar perro" onBack={() => router.back()} />
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.instruction}>
-          Elige cómo quieres identificar al perro
+        <Text style={[styles.title, { color: c.ink }]}>
+          ¿Cómo quieres <Text style={styles.titleItalic}>identificarlo</Text>?
         </Text>
 
-        {/* Option 1: Nose scan */}
-        <Link href="/scan/nose?fromIdentify=true" asChild>
-          <Pressable style={styles.optionCard}>
-            <View style={styles.optionHeader}>
-              <IconCircle icon="line-scan" color={colors.primary} size={48} />
-              <View style={styles.optionText}>
-                <Text style={styles.optionTitle}>Escanear trufa</Text>
-                <Text style={styles.optionSub}>
-                  Captura la nariz del perro con la cámara
-                </Text>
-              </View>
-              <MaterialCommunityIcons
-                name="chevron-right"
-                size={24}
-                color={colors.textMuted}
-              />
-            </View>
-            <View style={styles.tipInline}>
-              <MaterialCommunityIcons
-                name="shield-check"
-                size={16}
-                color={colors.tertiary}
-              />
-              <Text style={styles.tipInlineText}>
-                Mayor precisión. Si el perro está registrado, lo identificaremos
-                al instante.
-              </Text>
-            </View>
-          </Pressable>
-        </Link>
+        <View style={[styles.rows, { borderColor: c.rule }]}>
+          <NavRow
+            icon="line-scan"
+            iconColor={c.trufaDeep}
+            title="Escanear trufa"
+            subtitle="Captura la nariz con la cámara. Mayor precisión: si está registrado, lo identificamos al instante."
+            onPress={() => router.push("/scan/nose?fromIdentify=true")}
+          />
+          <NavRow
+            icon="image-outline"
+            iconColor={c.found}
+            title="Subir imagen"
+            subtitle="Elige una foto de tu galería. Buscaremos perros similares por apariencia."
+            onPress={pickImageAndSearch}
+          />
+        </View>
 
-        {/* Option 2: Gallery upload */}
-        <Pressable style={styles.optionCard} onPress={pickImageAndSearch}>
-          <View style={styles.optionHeader}>
-            <IconCircle
-              icon="image-outline"
-              color={colors.secondary}
-              size={48}
-            />
-            <View style={styles.optionText}>
-              <Text style={styles.optionTitle}>Subir imagen</Text>
-              <Text style={styles.optionSub}>
-                Selecciona una foto de tu galería
-              </Text>
-            </View>
-            <MaterialCommunityIcons
-              name="chevron-right"
-              size={24}
-              color={colors.textMuted}
-            />
-          </View>
-          <View style={styles.tipInline}>
-            <MaterialCommunityIcons
-              name="image-search"
-              size={16}
-              color={colors.secondary}
-            />
-            <Text style={styles.tipInlineText}>
-              Buscaremos perros similares por apariencia.
-            </Text>
-          </View>
-        </Pressable>
-
-        <InfoTip
-          tone="orange"
-          emoji="💡"
-          title="¿Cuál elegir?"
-          body="La identificación por trufa es más precisa que por imagen, pero ambos métodos pueden ayudar a encontrar al dueño."
-        />
+        <Mono color={c.inkFaint} style={styles.tipLabel}>
+          ¿CUÁL ELEGIR?
+        </Mono>
+        <Text style={[styles.tip, { color: c.inkMuted }]}>
+          La identificación por trufa es más precisa que por imagen, pero ambos métodos pueden
+          ayudar a encontrar al dueño.
+        </Text>
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  content: {
-    padding: spacing.lg,
-    paddingBottom: spacing.xxl,
-    gap: spacing.md,
-  },
-  instruction: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 15,
-    color: colors.textSecondary,
-  },
-  optionCard: {
-    backgroundColor: colors.surfaceContainerLowest,
-    borderRadius: radii.xl,
-    padding: spacing.lg,
-    gap: spacing.md,
-    shadowColor: "#000",
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 1,
-  },
-  optionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-  },
-  optionText: { flex: 1 },
-  optionTitle: {
-    fontFamily: fonts.heading,
-    fontSize: 17,
-    color: colors.onSurface,
-  },
-  optionSub: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  tipInline: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.sm,
-    backgroundColor: colors.surfaceContainerLow,
-    borderRadius: radii.sm,
-    padding: spacing.sm + 2,
-  },
-  tipInlineText: {
-    flex: 1,
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textSecondary,
-    lineHeight: 17,
-  },
+  screen: { flex: 1 },
+  content: { paddingHorizontal: 20, paddingTop: 16 },
+  title: { fontFamily: fonts.displayMedium, fontSize: 36, lineHeight: 40 },
+  titleItalic: { fontFamily: fonts.displayItalic },
+  rows: { marginTop: 24, borderTopWidth: 1 },
+  tipLabel: { marginTop: 26 },
+  tip: { fontFamily: fonts.body, fontSize: 14, lineHeight: 21, marginTop: 8 },
 });

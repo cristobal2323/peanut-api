@@ -1,58 +1,63 @@
-import React from "react";
-import { View, StyleSheet, Pressable } from "react-native";
-import { Text } from "react-native-paper";
+import React, { useEffect } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { ScreenHeader } from "../../../src/components/ScreenHeader";
-import { colors, fonts, spacing, radii } from "../../../src/theme";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Circle } from "react-native-svg";
+import { fonts, useAppTheme } from "../../../src/theme";
+import { haptics } from "../../../src/lib/haptics";
+import { Button, NosePrint, Stamp, TopBar } from "../../../src/components/passport";
 
 export default function NoMatchScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { c } = useAppTheme();
+
+  useEffect(() => {
+    haptics.warning();
+  }, []);
 
   return (
-    <View style={styles.screen}>
-      <ScreenHeader title="Sin resultado" />
+    <View style={[styles.screen, { backgroundColor: c.paper }]}>
+      <TopBar title="Sin resultado" backIcon="close" onBack={() => router.replace("/(tabs)")} />
 
       <View style={styles.body}>
-        <View style={styles.iconWrap}>
-          <MaterialCommunityIcons
-            name="magnify-close"
-            size={56}
-            color={colors.textMuted}
-          />
+        <View style={styles.print}>
+          <Svg width={220} height={220} viewBox="0 0 200 200" style={StyleSheet.absoluteFill}>
+            <Circle cx={100} cy={100} r={92} stroke={c.rule} strokeWidth={2} strokeDasharray={[3, 7]} fill="none" />
+          </Svg>
+          <NosePrint seed={11} rings={8} size={150} color={c.inkFaint} />
         </View>
-        <Text style={styles.title}>No encontramos coincidencias</Text>
-        <Text style={styles.subtitle}>
+        <View style={styles.stamp}>
+          <Stamp label="Sin registro" color={c.inkMuted} delay={700} />
+        </View>
+        <Text style={[styles.title, { color: c.ink }]}>
+          No encontramos <Text style={styles.titleItalic}>coincidencias</Text>
+        </Text>
+        <Text style={[styles.subtitle, { color: c.inkMuted }]}>
           Este perro no parece estar registrado en Trufa ID
         </Text>
       </View>
 
-      <View style={styles.actions}>
-        <Pressable
-          style={styles.btnPrimary}
+      <View style={[styles.actions, { paddingBottom: insets.bottom + 20 }]}>
+        <Button
+          label="Reportar como encontrado"
+          icon="paw"
+          variant="accent"
           onPress={() => router.replace("/found-dog")}
-        >
-          <MaterialCommunityIcons name="paw" size={18} color="#ffffff" />
-          <Text style={styles.btnPrimaryText}>Reportar como encontrado</Text>
-        </Pressable>
-
-        <Pressable
-          style={styles.btnOutline}
+        />
+        <Button
+          label="Volver a intentar"
+          icon="refresh"
+          variant="outline"
           onPress={() => router.replace("/scan/identify")}
-        >
-          <MaterialCommunityIcons
-            name="refresh"
-            size={18}
-            color={colors.primary}
-          />
-          <Text style={styles.btnOutlineText}>Volver a intentar</Text>
-        </Pressable>
-
+        />
         <Pressable
-          style={styles.btnGhost}
+          accessibilityRole="button"
           onPress={() => router.replace("/(tabs)")}
+          hitSlop={10}
+          style={styles.ghost}
         >
-          <Text style={styles.btnGhostText}>Ir al inicio</Text>
+          <Text style={[styles.ghostText, { color: c.inkMuted }]}>Ir al inicio</Text>
         </Pressable>
       </View>
     </View>
@@ -60,78 +65,14 @@ export default function NoMatchScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  body: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.lg,
-    gap: spacing.sm,
-  },
-  iconWrap: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: colors.surfaceContainer,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: spacing.md,
-  },
-  title: {
-    fontFamily: fonts.heading,
-    fontSize: 20,
-    color: colors.onSurface,
-    textAlign: "center",
-  },
-  subtitle: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.textMuted,
-    textAlign: "center",
-    lineHeight: 20,
-  },
-  actions: {
-    padding: spacing.lg,
-    paddingBottom: spacing.xxl,
-    gap: spacing.sm,
-  },
-  btnPrimary: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-    backgroundColor: colors.primary,
-    paddingVertical: 14,
-    borderRadius: radii.md,
-  },
-  btnPrimaryText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: "#ffffff",
-  },
-  btnOutline: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-    paddingVertical: 14,
-    borderRadius: radii.md,
-    borderWidth: 1.5,
-    borderColor: colors.primary,
-  },
-  btnOutlineText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.primary,
-  },
-  btnGhost: {
-    paddingVertical: 14,
-    borderRadius: radii.md,
-    alignItems: "center",
-  },
-  btnGhostText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.textMuted,
-  },
+  screen: { flex: 1 },
+  body: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
+  print: { width: 220, height: 220, alignItems: "center", justifyContent: "center" },
+  stamp: { marginTop: 20, marginBottom: 14 },
+  title: { fontFamily: fonts.displayMedium, fontSize: 32, lineHeight: 36, textAlign: "center" },
+  titleItalic: { fontFamily: fonts.displayItalic },
+  subtitle: { fontFamily: fonts.body, fontSize: 16, lineHeight: 23, textAlign: "center", marginTop: 8 },
+  actions: { paddingHorizontal: 20, gap: 12 },
+  ghost: { alignSelf: "center", paddingVertical: 8 },
+  ghostText: { fontFamily: fonts.bodySemiBold, fontSize: 14 },
 });

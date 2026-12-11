@@ -1,44 +1,66 @@
-import React from "react";
+import React, { useMemo } from "react";
 import {
-  View,
+  Image,
+  Pressable,
   ScrollView,
   StyleSheet,
-  Pressable,
-  Image,
+  Text,
+  View,
 } from "react-native";
-import { Text } from "react-native-paper";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useRouter, Link } from "expo-router";
+import { useRouter } from "expo-router";
 import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { GradientHeader } from "../../src/components/GradientHeader";
-import { SectionCard } from "../../src/components/SectionCard";
-import { IconCircle } from "../../src/components/IconCircle";
-import { StatusBadge } from "../../src/components/StatusBadge";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuthStore } from "../../src/store/auth";
 import { useDogsStore } from "../../src/store/dogs";
-import { spacing, colors, fonts, radii } from "../../src/theme";
+import { fonts, useAppTheme } from "../../src/theme";
 import { api } from "../../src/api/mockApi";
+import { dogsApi, mapApiDogToDog } from "../../src/api/dogs";
+import { usePreferencesStore } from "../../src/store/preferences";
 import { http } from "../../src/api/http";
 import { queryKeys } from "../../src/lib/queryClient";
+import {
+  Button,
+  CircleButton,
+  EmptyNote,
+  Mono,
+  NavRow,
+} from "../../src/components/passport";
 
 export default function ProfileScreen() {
   const user = useAuthStore((state) => state.user);
-  const dogs = useDogsStore((state) => state.dogs);
+  const storedDogs = useDogsStore((state) => state.dogs);
+  const locale = usePreferencesStore((state) => state.locale);
   const logout = useAuthStore((state) => state.logout);
   const router = useRouter();
   const qc = useQueryClient();
+  const insets = useSafeAreaInsets();
+  const { c } = useAppTheme();
 
   const { data: stats } = useQuery({
     queryKey: queryKeys.userStats(user?.id ?? "guest"),
     queryFn: () => api.fetchUserStats(user?.id ?? "guest"),
   });
 
+  // Same cached query as Home, so the list is right even when this tab opens first.
+  const { data: apiDogs } = useQuery({
+    queryKey: queryKeys.dogs,
+    queryFn: dogsApi.listMine,
+  });
+  const dogs = useMemo(
+    () =>
+      apiDogs ? apiDogs.map((d) => mapApiDogToDog(d, locale)) : storedDogs,
+    [apiDogs, locale, storedDogs],
+  );
+
   const handleLogout = async () => {
     try {
       const projectId = Constants.expoConfig?.extra?.eas?.projectId;
-      const pushToken = await Notifications.getExpoPushTokenAsync({ projectId });
+      const pushToken = await Notifications.getExpoPushTokenAsync({
+        projectId,
+      });
       await http("/notifications/push-token", {
         method: "DELETE",
         body: JSON.stringify({ token: pushToken.data }),
@@ -50,373 +72,306 @@ export default function ProfileScreen() {
   };
 
   return (
-    <View style={styles.screen}>
-      <GradientHeader
-        title="Mi Perfil"
-        subtitle="Gestiona tu cuenta y tus perros"
-        right={
-          <Link href="/settings" asChild>
-            <Pressable style={styles.settingsBtn}>
-              <MaterialCommunityIcons name="cog-outline" size={22} color="#ffffff" />
-            </Pressable>
-          </Link>
-        }
-      />
+    <View style={[styles.screen, { backgroundColor: c.paper }]}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + 18 },
+        ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Overlap user card */}
-        <View style={styles.body}>
-          <View style={styles.userCard}>
-            <View style={styles.userRow}>
-              {user?.avatarUrl ? (
-                <Image source={{ uri: user.avatarUrl }} style={styles.avatar} />
-              ) : (
-                <View style={[styles.avatar, styles.avatarFallback]}>
-                  <Text style={styles.avatarInitial}>
-                    {(user?.name?.charAt(0) ?? "P").toUpperCase()}
-                  </Text>
-                </View>
-              )}
-              <View style={{ flex: 1 }}>
-                <Text style={styles.userName}>{user?.name ?? "Invitado"}</Text>
-                <Text style={styles.userEmail}>{user?.email ?? "—"}</Text>
-              </View>
-              <Link href="/profile/edit" asChild>
-                <Pressable style={styles.editBtn}>
-                  <MaterialCommunityIcons name="pencil" size={18} color={colors.primary} />
-                </Pressable>
-              </Link>
-            </View>
-
-            <View style={styles.statsRow}>
-              <Stat value={stats?.dogs ?? dogs.length} label="Perros" />
-              <View style={styles.statDivider} />
-              <Pressable onPress={() => router.push("/my-reports")}>
-                <Stat value={stats?.reports ?? 0} label="Reportes" />
-              </Pressable>
-              <View style={styles.statDivider} />
-              <Stat value={stats?.helps ?? 0} label="Ayudas" />
-            </View>
-          </View>
-
-          {/* My dogs */}
-          <SectionCard
-            title="Mis perros"
-            rightLabel="+ Agregar"
-            onRightPress={() => router.push("/dog/new")}
-          >
-            {dogs.length === 0 ? (
-              <View style={styles.empty}>
-                <MaterialCommunityIcons name="dog" size={40} color={colors.textMuted} />
-                <Text style={styles.emptyText}>No tienes perros registrados</Text>
-              </View>
-            ) : (
-              <View style={{ gap: spacing.sm + 2 }}>
-                {dogs.map((dog) => (
-                  <Pressable
-                    key={dog.id}
-                    style={styles.dogRow}
-                    onPress={() => router.push({ pathname: "/dog/[id]", params: { id: dog.id } })}
-                  >
-                    {dog.photo ? (
-                      <Image source={{ uri: dog.photo }} style={styles.dogAvatar} />
-                    ) : (
-                      <View style={[styles.dogAvatar, styles.dogAvatarFb]}>
-                        <MaterialCommunityIcons name="dog" size={22} color={colors.outlineVariant} />
-                      </View>
-                    )}
-                    <View style={{ flex: 1 }}>
-                      <View style={styles.dogNameRow}>
-                        <Text style={styles.dogName}>{dog.name}</Text>
-                        <StatusBadge variant={dog.status === "lost" ? "lost" : "safe"} size="sm" />
-                      </View>
-                      <Text style={styles.dogBreed}>{dog.breed}</Text>
-                    </View>
-                    <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />
-                  </Pressable>
-                ))}
-              </View>
-            )}
-          </SectionCard>
-
-          {/* Quick actions */}
-          <View style={styles.quickRow}>
-            <QuickAction
-              icon="map-marker-radius"
-              color={colors.secondary}
-              title="Zonas de interés"
-              sub="Mapa cercano"
-              onPress={() => router.push("/map")}
-            />
-            <QuickAction
-              icon="phone-in-talk"
-              color={colors.tertiary}
-              title="Contactos"
-              sub="Emergencia"
-              onPress={() => {}}
-            />
-            <QuickAction
-              icon="help-circle-outline"
-              color={colors.accentAmber}
-              title="Soporte"
-              sub="Ayuda"
-              onPress={() => {}}
-            />
-          </View>
-
-          {/* Logout */}
-          <Pressable style={styles.logoutBtn} onPress={handleLogout}>
-            <MaterialCommunityIcons name="logout" size={18} color={colors.error} />
-            <Text style={styles.logoutText}>Cerrar sesión</Text>
-          </Pressable>
-
-          <Text style={styles.version}>Trufa ID v0.1.0</Text>
+        <View style={styles.topRow}>
+          <Mono color={c.inkFaint}>PERFIL</Mono>
+          <CircleButton
+            icon="cog-outline"
+            label="Ajustes"
+            tone="line"
+            onPress={() => router.push("/settings")}
+          />
         </View>
+
+        {/* Identity */}
+        <View style={styles.identity}>
+          {user?.avatarUrl ? (
+            <Image source={{ uri: user.avatarUrl }} style={styles.avatar} />
+          ) : (
+            <View
+              style={[
+                styles.avatar,
+                styles.avatarFallback,
+                { backgroundColor: c.panel },
+              ]}
+            >
+              <Text style={[styles.avatarInitial, { color: c.trufa }]}>
+                {(user?.name?.charAt(0) ?? "P").toUpperCase()}
+              </Text>
+            </View>
+          )}
+          <View style={styles.identityText}>
+            <Text
+              style={[styles.userName, { color: c.ink }]}
+              numberOfLines={2}
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
+            >
+              {user?.name ?? "Invitado"}
+            </Text>
+            <Text
+              style={[styles.userEmail, { color: c.inkMuted }]}
+              numberOfLines={1}
+            >
+              {user?.email ?? "—"}
+            </Text>
+          </View>
+          <CircleButton
+            icon="pencil-outline"
+            label="Editar perfil"
+            tone="line"
+            onPress={() => router.push("/profile/edit")}
+          />
+        </View>
+
+        {/* Stats */}
+        <View style={[styles.stats, { borderColor: c.rule }]}>
+          <View style={styles.statPress}>
+            <Stat value={dogs.length} label="Perros" />
+          </View>
+          <View style={[styles.statRule, { backgroundColor: c.rule }]} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${stats?.reports ?? 0} reportes. Ver mis reportes`}
+            style={({ pressed }) => [
+              styles.statPress,
+              { opacity: pressed ? 0.6 : 1 },
+            ]}
+            onPress={() => router.push("/my-reports")}
+          >
+            <Stat value={stats?.reports ?? 0} label="Reportes" link />
+          </Pressable>
+          <View style={[styles.statRule, { backgroundColor: c.rule }]} />
+          <View style={styles.statPress}>
+            <Stat value={stats?.helps ?? 0} label="Ayudas" />
+          </View>
+        </View>
+
+        {/* My dogs */}
+        <View style={styles.sectionHead}>
+          <Mono color={c.inkFaint}>MIS PERROS</Mono>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Agregar perro"
+            hitSlop={12}
+            style={({ pressed }) => [
+              styles.addBtn,
+              { opacity: pressed ? 0.6 : 1 },
+            ]}
+            onPress={() => router.push("/dog/new")}
+          >
+            <MaterialCommunityIcons name="plus" size={16} color={c.trufaDeep} />
+            <Text style={[styles.addText, { color: c.trufaDeep }]}>
+              Agregar
+            </Text>
+          </Pressable>
+        </View>
+
+        <View style={[styles.rows, { borderColor: c.rule }]}>
+          {dogs.length === 0 ? (
+            <EmptyNote icon="dog" message="No tienes perros registrados" />
+          ) : (
+            dogs.map((dog) => {
+              const lost = dog.status === "lost";
+              return (
+                <Pressable
+                  key={dog.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${dog.name}, ${lost ? "perdido" : "seguro"}`}
+                  style={({ pressed }) => [
+                    styles.dogRow,
+                    { borderColor: c.rule, opacity: pressed ? 0.6 : 1 },
+                  ]}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/dog/[id]",
+                      params: { id: dog.id },
+                    })
+                  }
+                >
+                  {dog.photo ? (
+                    <Image
+                      source={{ uri: dog.photo }}
+                      style={styles.dogAvatar}
+                    />
+                  ) : (
+                    <View
+                      style={[
+                        styles.dogAvatar,
+                        styles.avatarFallback,
+                        { backgroundColor: c.paperSunk },
+                      ]}
+                    >
+                      <MaterialCommunityIcons
+                        name="dog"
+                        size={24}
+                        color={c.inkFaint}
+                      />
+                    </View>
+                  )}
+                  <View style={styles.dogText}>
+                    <Text
+                      style={[styles.dogName, { color: c.ink }]}
+                      numberOfLines={1}
+                    >
+                      {dog.name}
+                    </Text>
+                    {!!dog.breed && (
+                      <Text
+                        style={[styles.dogBreed, { color: c.inkMuted }]}
+                        numberOfLines={1}
+                      >
+                        {dog.breed}
+                      </Text>
+                    )}
+                  </View>
+                  <View style={styles.dogStatus}>
+                    <View
+                      style={[
+                        styles.statusDot,
+                        { backgroundColor: lost ? c.lost : c.safe },
+                      ]}
+                    />
+                    <Mono color={lost ? c.lost : c.safe}>
+                      {lost ? "PERDIDO" : "SEGURO"}
+                    </Mono>
+                  </View>
+                  <MaterialCommunityIcons
+                    name="arrow-right"
+                    size={20}
+                    color={c.inkFaint}
+                  />
+                </Pressable>
+              );
+            })
+          )}
+        </View>
+
+        <View style={styles.links}>
+          <NavRow
+            icon="map-marker-radius-outline"
+            iconColor={c.found}
+            title="Zonas de interés"
+            subtitle="Mapa de reportes cercanos"
+            onPress={() => router.push("/map")}
+          />
+        </View>
+
+        <Button
+          label="Cerrar sesión"
+          icon="logout"
+          variant="danger"
+          onPress={handleLogout}
+          style={styles.logout}
+        />
+
+        <Mono color={c.inkFaint} style={styles.version}>
+          TRUFA ID V0.1.0
+        </Mono>
       </ScrollView>
     </View>
   );
 }
 
-function Stat({ value, label }: { value: number; label: string }) {
+function Stat({
+  value,
+  label,
+  link,
+}: {
+  value: number;
+  label: string;
+  link?: boolean;
+}) {
+  const { c } = useAppTheme();
   return (
-    <View style={statStyles.col}>
-      <Text style={statStyles.value}>{value}</Text>
-      <Text style={statStyles.label}>{label}</Text>
+    <View style={styles.stat}>
+      <Text style={[styles.statValue, { color: c.ink }]}>
+        {String(value).padStart(2, "0")}
+      </Text>
+      <View style={styles.statLabel}>
+        <Mono color={link ? c.trufaDeep : c.inkMuted}>
+          {label.toUpperCase()}
+        </Mono>
+        {link && (
+          <MaterialCommunityIcons
+            name="arrow-right"
+            size={12}
+            color={c.trufaDeep}
+          />
+        )}
+      </View>
     </View>
   );
 }
 
-function QuickAction({
-  icon,
-  color,
-  title,
-  sub,
-  onPress,
-}: {
-  icon: keyof typeof MaterialCommunityIcons.glyphMap;
-  color: string;
-  title: string;
-  sub: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable style={quickStyles.card} onPress={onPress}>
-      <IconCircle icon={icon} color={color} size={44} />
-      <Text style={quickStyles.title}>{title}</Text>
-      <Text style={quickStyles.sub}>{sub}</Text>
-    </Pressable>
-  );
-}
-
-const statStyles = StyleSheet.create({
-  col: {
-    flex: 1,
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  content: { paddingHorizontal: 20, paddingBottom: 32 },
+  topRow: {
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
   },
-  value: {
-    fontFamily: fonts.heading,
-    fontSize: 24,
-    color: colors.primary,
+  identity: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    marginTop: 14,
   },
-  label: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
+  avatar: { width: 72, height: 72, borderRadius: 36 },
+  avatarFallback: { alignItems: "center", justifyContent: "center" },
+  avatarInitial: { fontFamily: fonts.display, fontSize: 32 },
+  identityText: { flex: 1, minWidth: 0 },
+  userName: { fontFamily: fonts.display, fontSize: 30, lineHeight: 34 },
+  userEmail: { fontFamily: fonts.body, fontSize: 14, marginTop: 2 },
+  stats: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    marginTop: 24,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
   },
-});
-
-const quickStyles = StyleSheet.create({
-  card: {
-    flex: 1,
-    backgroundColor: colors.surfaceContainerLowest,
-    borderRadius: radii.lg,
-    padding: spacing.md,
+  statPress: { flex: 1, flexBasis: 0 },
+  statRule: { width: 1 },
+  stat: { paddingVertical: 16, paddingHorizontal: 12 },
+  statValue: { fontFamily: fonts.mono, fontSize: 30, lineHeight: 34 },
+  statLabel: {
+    flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    shadowColor: "#000",
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 1,
-  },
-  title: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 12,
-    color: colors.onSurface,
-    textAlign: "center",
     marginTop: 4,
   },
-  sub: {
-    fontFamily: fonts.body,
-    fontSize: 10,
-    color: colors.textMuted,
-    textAlign: "center",
-  },
-});
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    paddingBottom: spacing.xxl,
-  },
-  settingsBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "rgba(255,255,255,0.2)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  body: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    gap: spacing.md,
-  },
-
-  // User card
-  userCard: {
-    backgroundColor: colors.surfaceContainerLowest,
-    borderRadius: radii.xl,
-    padding: spacing.lg,
-    gap: spacing.md,
-    shadowColor: "#000",
-    shadowOpacity: 0.06,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
-  },
-  userRow: {
+  sectionHead: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.md,
+    justifyContent: "space-between",
+    marginTop: 30,
+    marginBottom: 10,
   },
-  avatar: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-  },
-  avatarFallback: {
-    backgroundColor: colors.primaryContainer,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarInitial: {
-    fontFamily: fonts.heading,
-    fontSize: 26,
-    color: colors.primary,
-  },
-  userName: {
-    fontFamily: fonts.heading,
-    fontSize: 18,
-    color: colors.onSurface,
-  },
-  userEmail: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  editBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.primaryContainer,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  statsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.outlineVariant,
-  },
-  statDivider: {
-    width: StyleSheet.hairlineWidth,
-    height: 28,
-    backgroundColor: colors.outlineVariant,
-  },
-
-  // Dogs
+  addBtn: { flexDirection: "row", alignItems: "center", gap: 3 },
+  addText: { fontFamily: fonts.bodySemiBold, fontSize: 14 },
+  rows: { borderTopWidth: 1 },
   dogRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.md,
-    backgroundColor: colors.surfaceContainerLow,
-    borderRadius: radii.md,
-    padding: spacing.sm + 2,
-  },
-  dogAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-  },
-  dogAvatarFb: {
-    backgroundColor: colors.surfaceContainerHigh,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dogNameRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  dogName: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.onSurface,
-  },
-  dogBreed: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  empty: {
-    alignItems: "center",
-    paddingVertical: spacing.lg,
-    gap: spacing.sm,
-  },
-  emptyText: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textMuted,
-  },
-
-  // Quick actions
-  quickRow: {
-    flexDirection: "row",
-    gap: spacing.sm + 2,
-  },
-
-  // Logout
-  logoutBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
+    gap: 14,
     paddingVertical: 14,
-    borderRadius: radii.md,
-    borderWidth: 1.5,
-    borderColor: colors.error,
-    marginTop: spacing.md,
+    borderBottomWidth: 1,
   },
-  logoutText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.error,
-  },
-  version: {
-    textAlign: "center",
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: spacing.sm,
-  },
+  dogAvatar: { width: 56, height: 56, borderRadius: 18 },
+  dogText: { flex: 1, minWidth: 0 },
+  dogName: { fontFamily: fonts.heading, fontSize: 18 },
+  dogBreed: { fontFamily: fonts.body, fontSize: 14, marginTop: 1 },
+  dogStatus: { flexDirection: "row", alignItems: "center", gap: 6 },
+  statusDot: { width: 7, height: 7, borderRadius: 4 },
+  links: { marginTop: 16 },
+  logout: { marginTop: 28 },
+  version: { textAlign: "center", marginTop: 20 },
 });

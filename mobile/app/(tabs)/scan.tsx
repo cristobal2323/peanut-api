@@ -1,136 +1,83 @@
-import React from "react";
-import { ScrollView, StyleSheet, View, Pressable } from "react-native";
-import { Link } from "expo-router";
-import { Text } from "react-native-paper";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { GradientHeader } from "../../src/components/GradientHeader";
-import { InfoTip } from "../../src/components/InfoTip";
-import { spacing, colors, fonts, radii } from "../../src/theme";
+import React, { useCallback, useState } from "react";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
+import { setStatusBarStyle } from "expo-status-bar";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { fonts, useAppTheme } from "../../src/theme";
+import { Mono, NavRow, NosePrint } from "../../src/components/passport";
 
 export default function ScanScreen() {
-  return (
-    <View style={styles.screen}>
-      <GradientHeader
-        title="Escanear"
-        subtitle="Identifica o encuentra perros con tecnología biométrica"
-      />
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { c, mode } = useAppTheme();
+  const [visit, setVisit] = useState(0);
+  const ink = mode === "dark" ? "#0C0A08" : c.panel;
 
+  // Ink screen: light status bar while focused, and the print redraws on each visit.
+  useFocusEffect(
+    useCallback(() => {
+      setStatusBarStyle("light");
+      setVisit((v) => v + 1);
+      return () => setStatusBarStyle(mode === "dark" ? "light" : "dark");
+    }, [mode])
+  );
+
+  return (
+    <View style={[styles.screen, { backgroundColor: ink }]}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 18 }]}
         showsVerticalScrollIndicator={false}
       >
-        {/* ── Identificar perro ── */}
-        <Link href="/scan/identify" asChild>
-          <Pressable style={styles.identifyCta}>
-            <View style={styles.bigCtaIcon}>
-              <MaterialCommunityIcons
-                name="magnify-scan"
-                size={32}
-                color="#ffffff"
-              />
-            </View>
-            <View style={styles.bigCtaText}>
-              <Text style={styles.bigCtaTitle}>Identificar perro</Text>
-              <Text style={styles.bigCtaSub}>
-                Escanea la trufa o sube una foto
-              </Text>
-            </View>
-            <MaterialCommunityIcons
-              name="chevron-right"
-              size={26}
-              color="#ffffff"
-            />
-          </Pressable>
-        </Link>
+        <Mono color={c.onPanelMuted}>ESCANEAR</Mono>
 
-        {/* ── Encontrar perro ── */}
-        <Link href="/found-dog" asChild>
-          <Pressable style={styles.findCta}>
-            <View style={styles.bigCtaIcon}>
-              <MaterialCommunityIcons name="paw" size={32} color="#ffffff" />
-            </View>
-            <View style={styles.bigCtaText}>
-              <Text style={styles.bigCtaTitle}>Encontrar perro</Text>
-              <Text style={styles.bigCtaSub}>
-                Reporta un perro que encontraste en la calle
-              </Text>
-            </View>
-            <MaterialCommunityIcons
-              name="chevron-right"
-              size={26}
-              color="#ffffff"
-            />
-          </Pressable>
-        </Link>
+        <View style={styles.print}>
+          <NosePrint seed={3} rings={11} size={230} color={c.trufa} drawKey={visit} />
+        </View>
 
-        <InfoTip
-          tone="orange"
-          emoji="💡"
-          title="¿Sabías que?"
-          body="El patrón de la nariz no cambia con el tiempo, a diferencia del pelaje o la edad. Es como una huella digital única para cada perro."
-        />
+        <Text style={[styles.title, { color: c.onPanel }]}>
+          Cada trufa es <Text style={[styles.titleItalic, { color: c.trufa }]}>única</Text>
+        </Text>
+        <Text style={[styles.body, { color: c.onPanelMuted }]}>
+          Identifica o encuentra perros con tecnología biométrica.
+        </Text>
+
+        <View style={[styles.rows, { borderColor: c.panelRule }]}>
+          <NavRow
+            onInk
+            icon="magnify-scan"
+            title="Identificar perro"
+            subtitle="Escanea la trufa o sube una foto"
+            onPress={() => router.push("/scan/identify")}
+          />
+          <NavRow
+            onInk
+            icon="paw"
+            title="Encontrar perro"
+            subtitle="Reporta un perro que encontraste en la calle"
+            onPress={() => router.push("/found-dog")}
+          />
+        </View>
+
+        <Mono color={c.onPanelMuted} style={styles.tipLabel}>
+          ¿SABÍAS QUE?
+        </Mono>
+        <Text style={[styles.tip, { color: c.onPanelMuted }]}>
+          El patrón de la nariz no cambia con el tiempo, a diferencia del pelaje o la edad. Es
+          como una huella digital única para cada perro.
+        </Text>
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    padding: spacing.lg,
-    paddingTop: spacing.md,
-    gap: spacing.md,
-    paddingBottom: spacing.xxl,
-  },
-  identifyCta: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    backgroundColor: colors.primary,
-    borderRadius: radii.xl,
-    padding: spacing.lg,
-    shadowColor: "#000",
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 6,
-  },
-  findCta: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    backgroundColor: colors.accentPurple,
-    borderRadius: radii.xl,
-    padding: spacing.lg,
-    shadowColor: "#000",
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 6,
-  },
-  bigCtaIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: "rgba(255,255,255,0.2)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  bigCtaText: {
-    flex: 1,
-  },
-  bigCtaTitle: {
-    fontFamily: fonts.heading,
-    fontSize: 18,
-    color: "#ffffff",
-  },
-  bigCtaSub: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: "rgba(255,255,255,0.85)",
-    marginTop: 2,
-  },
+  screen: { flex: 1 },
+  content: { paddingHorizontal: 20, paddingBottom: 32 },
+  print: { alignItems: "center", marginTop: 12, marginBottom: 8 },
+  title: { fontFamily: fonts.displayMedium, fontSize: 40, lineHeight: 44 },
+  titleItalic: { fontFamily: fonts.displayItalic },
+  body: { fontFamily: fonts.body, fontSize: 16, lineHeight: 23, marginTop: 10 },
+  rows: { marginTop: 26, borderTopWidth: 1 },
+  tipLabel: { marginTop: 26 },
+  tip: { fontFamily: fonts.body, fontSize: 14, lineHeight: 21, marginTop: 8 },
 });
