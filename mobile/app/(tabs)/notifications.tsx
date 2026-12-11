@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from "react";
 import {
-  View,
-  StyleSheet,
+  ActivityIndicator,
   FlatList,
   Pressable,
-  ActivityIndicator,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
-import { Text } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import {
@@ -15,38 +15,38 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { EmptyState } from "../../src/components/EmptyState";
-import { IconCircle } from "../../src/components/IconCircle";
-import { spacing, colors, fonts, radii } from "../../src/theme";
+import { fonts, useAppTheme, type Palette } from "../../src/theme";
 import { notificationsApi } from "../../src/api/notifications";
 import { queryKeys } from "../../src/lib/queryClient";
 import { AppNotification, NotificationKind } from "../../src/types";
+import {
+  Chip,
+  EmptyNote,
+  Mono,
+  type IconName,
+} from "../../src/components/passport";
 
 type Filter = "all" | "unread";
 const PAGE_SIZE = 20;
 
 const META: Record<
   NotificationKind,
-  {
-    icon: keyof typeof MaterialCommunityIcons.glyphMap;
-    color: string;
-    tintBg: string;
-  }
+  { icon: IconName; label: string; tone: (c: Palette) => string }
 > = {
   match: {
     icon: "heart-pulse",
-    color: colors.accentPurple,
-    tintBg: "rgba(139,92,246,0.06)",
+    label: "Coincidencia",
+    tone: (c) => c.trufaDeep,
   },
   sighting: {
-    icon: "map-marker",
-    color: colors.error,
-    tintBg: "rgba(239,68,68,0.05)",
+    icon: "map-marker-outline",
+    label: "Avistamiento",
+    tone: (c) => c.lost,
   },
   system: {
     icon: "information-outline",
-    color: colors.secondary,
-    tintBg: "rgba(59,130,246,0.05)",
+    label: "Sistema",
+    tone: (c) => c.found,
   },
 };
 
@@ -66,34 +66,29 @@ export default function NotificationsScreen() {
   const router = useRouter();
   const qc = useQueryClient();
   const [filter, setFilter] = useState<Filter>("all");
+  const { c } = useAppTheme();
 
-  const {
-    data,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isLoading,
-  } = useInfiniteQuery({
-    queryKey: [...queryKeys.notifications, "paginated"],
-    initialPageParam: 0,
-    queryFn: ({ pageParam }) =>
-      notificationsApi.listPaginated({ skip: pageParam, take: PAGE_SIZE }),
-    getNextPageParam: (last) => last.nextCursor,
-  });
+  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } =
+    useInfiniteQuery({
+      queryKey: [...queryKeys.notifications, "paginated"],
+      initialPageParam: 0,
+      queryFn: ({ pageParam }) =>
+        notificationsApi.listPaginated({ skip: pageParam, take: PAGE_SIZE }),
+      getNextPageParam: (last) => last.nextCursor,
+    });
 
   const allNotifications = useMemo(
     () => data?.pages.flatMap((p) => p.items) ?? [],
-    [data]
+    [data],
   );
 
   const unread = useMemo(
     () => allNotifications.filter((n) => !n.read).length,
-    [allNotifications]
+    [allNotifications],
   );
 
   const filtered = useMemo(() => {
-    if (filter === "unread")
-      return allNotifications.filter((n) => !n.read);
+    if (filter === "unread") return allNotifications.filter((n) => !n.read);
     return allNotifications;
   }, [allNotifications, filter]);
 
@@ -118,7 +113,8 @@ export default function NotificationsScreen() {
 
     const lostReportId = item.data?.lostReportId;
     if (
-      (item.type === "sighting" || item.data?.type === "NEW_SIGHTING" ||
+      (item.type === "sighting" ||
+        item.data?.type === "NEW_SIGHTING" ||
         item.data?.type === "LOST_REPORT_UPDATED" ||
         item.data?.type === "NEARBY_LOST_REPORT") &&
       lostReportId
@@ -135,66 +131,60 @@ export default function NotificationsScreen() {
   };
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top + spacing.md }]}>
-      {/* Header */}
+    <View
+      style={[
+        styles.screen,
+        { backgroundColor: c.paper, paddingTop: insets.top + 18 },
+      ]}
+    >
       <View style={styles.header}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Alertas</Text>
-          <Text style={styles.subtitle}>
-            {unread > 0 ? `Tienes ${unread} sin leer` : "Estás al día"}
-          </Text>
-        </View>
-        {unread > 0 && (
-          <View style={styles.unreadBadge}>
-            <Text style={styles.unreadBadgeText}>{unread}</Text>
-          </View>
-        )}
+        <Mono color={c.inkFaint}>ALERTAS</Mono>
+        <Text style={[styles.title, { color: c.ink }]}>
+          {unread > 0 ? (
+            <>
+              {unread} sin <Text style={styles.titleItalic}>leer</Text>
+            </>
+          ) : (
+            <>
+              Estás al <Text style={styles.titleItalic}>día</Text>
+            </>
+          )}
+        </Text>
       </View>
 
-      {/* Filters */}
       <View style={styles.filterRow}>
-        <Pressable
-          style={[styles.chip, filter === "all" && styles.chipActive]}
+        <Chip
+          label="Todas"
+          active={filter === "all"}
           onPress={() => setFilter("all")}
-        >
-          <Text
-            style={[
-              styles.chipText,
-              filter === "all" && styles.chipTextActive,
-            ]}
-          >
-            Todas
-          </Text>
-        </Pressable>
-        <Pressable
-          style={[styles.chip, filter === "unread" && styles.chipActive]}
+        />
+        <Chip
+          label={`No leídas${unread > 0 ? ` (${unread})` : ""}`}
+          active={filter === "unread"}
           onPress={() => setFilter("unread")}
-        >
-          <Text
-            style={[
-              styles.chipText,
-              filter === "unread" && styles.chipTextActive,
-            ]}
-          >
-            No leídas{unread > 0 ? ` (${unread})` : ""}
-          </Text>
-        </Pressable>
+        />
         {unread > 0 && (
           <Pressable
-            style={styles.markAllBtn}
+            accessibilityRole="button"
+            hitSlop={10}
+            style={({ pressed }) => [
+              styles.markAllBtn,
+              { opacity: pressed ? 0.6 : 1 },
+            ]}
             onPress={() => markAll.mutate()}
           >
             <MaterialCommunityIcons
               name="check-all"
               size={16}
-              color={colors.primary}
+              color={c.trufaDeep}
             />
-            <Text style={styles.markAllText}>Marcar todas</Text>
+            <Text style={[styles.markAllText, { color: c.trufaDeep }]}>
+              Marcar todas
+            </Text>
           </Pressable>
         )}
       </View>
 
-      {/* List */}
       <FlatList
         data={filtered}
         keyExtractor={(item) => item.id}
@@ -205,10 +195,10 @@ export default function NotificationsScreen() {
         ListEmptyComponent={
           isLoading ? (
             <View style={styles.center}>
-              <ActivityIndicator color={colors.primary} />
+              <ActivityIndicator color={c.trufa} />
             </View>
           ) : (
-            <EmptyState
+            <EmptyNote
               icon="bell-off-outline"
               message={
                 filter === "unread"
@@ -220,15 +210,16 @@ export default function NotificationsScreen() {
         }
         ListFooterComponent={
           isFetchingNextPage ? (
-            <View style={styles.footerLoader}>
-              <ActivityIndicator color={colors.primary} />
+            <View style={styles.center}>
+              <ActivityIndicator color={c.trufa} />
             </View>
           ) : (
-            <View style={{ height: spacing.xxl }} />
+            <View style={styles.footerSpace} />
           )
         }
         renderItem={({ item }) => {
           const meta = META[item.type];
+          const tone = meta.tone(c);
           const hasNavigation =
             item.data?.lostReportId &&
             (item.type === "sighting" ||
@@ -238,32 +229,64 @@ export default function NotificationsScreen() {
 
           return (
             <Pressable
-              style={[
-                styles.card,
-                { backgroundColor: meta.tintBg },
-                !item.read && [
-                  styles.unreadCard,
-                  { borderLeftColor: meta.color },
-                ],
+              accessibilityRole="button"
+              accessibilityLabel={`${item.read ? "" : "Sin leer. "}${meta.label}. ${item.title}. ${item.message}`}
+              style={({ pressed }) => [
+                styles.row,
+                { borderColor: c.rule, opacity: pressed ? 0.6 : 1 },
               ]}
               onPress={() => handlePress(item)}
             >
-              <IconCircle icon={meta.icon} color={meta.color} size={44} />
-              <View style={{ flex: 1 }}>
-                <View style={styles.cardHeader}>
-                  <Text style={styles.cardTitle}>{item.title}</Text>
-                  <Text style={styles.cardTime}>
-                    {timeAgo(item.createdAt)}
-                  </Text>
+              <View style={styles.rail}>
+                <View
+                  style={[
+                    styles.dot,
+                    {
+                      borderColor: tone,
+                      backgroundColor: item.read ? "transparent" : tone,
+                    },
+                  ]}
+                />
+              </View>
+              <View style={styles.rowBody}>
+                <View style={styles.rowMeta}>
+                  <MaterialCommunityIcons
+                    name={meta.icon}
+                    size={14}
+                    color={tone}
+                  />
+                  <Mono color={tone} style={styles.rowKind}>
+                    {meta.label.toUpperCase()}
+                  </Mono>
+                  <Mono color={c.inkFaint}>
+                    {timeAgo(item.createdAt).toUpperCase()}
+                  </Mono>
                 </View>
-                <Text style={styles.cardMessage}>{item.message}</Text>
+                <Text
+                  style={[
+                    styles.rowTitle,
+                    {
+                      color: c.ink,
+                      fontFamily: item.read ? fonts.bodyMedium : fonts.heading,
+                    },
+                  ]}
+                >
+                  {item.title}
+                </Text>
+                <Text style={[styles.rowMessage, { color: c.inkMuted }]}>
+                  {item.message}
+                </Text>
                 {hasNavigation && (
-                  <View style={styles.cardAction}>
-                    <Text style={styles.cardActionText}>Ver reporte</Text>
+                  <View style={styles.rowAction}>
+                    <Text
+                      style={[styles.rowActionText, { color: c.trufaDeep }]}
+                    >
+                      Ver reporte
+                    </Text>
                     <MaterialCommunityIcons
-                      name="chevron-right"
-                      size={14}
-                      color={colors.primary}
+                      name="arrow-right"
+                      size={15}
+                      color={c.trufaDeep}
                     />
                   </View>
                 )}
@@ -277,137 +300,56 @@ export default function NotificationsScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
-  },
+  screen: { flex: 1 },
+  header: { paddingHorizontal: 20, paddingBottom: 16 },
   title: {
-    fontFamily: fonts.heading,
-    fontSize: 28,
-    color: colors.onSurface,
+    fontFamily: fonts.displayMedium,
+    fontSize: 34,
+    lineHeight: 38,
+    marginTop: 4,
   },
-  subtitle: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  unreadBadge: {
-    backgroundColor: colors.error,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: radii.full,
-  },
-  unreadBadgeText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
-    color: "#ffffff",
-  },
-
+  titleItalic: { fontFamily: fonts.displayItalic },
   filterRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: spacing.lg,
-    gap: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  chip: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: 8,
-    borderRadius: radii.full,
-    backgroundColor: colors.surfaceContainerLow,
-    borderWidth: 1,
-    borderColor: colors.outlineVariant,
-  },
-  chipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  chipText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.onSurface,
-  },
-  chipTextActive: {
-    color: "#ffffff",
-    fontFamily: fonts.bodySemiBold,
+    flexWrap: "wrap",
+    gap: 8,
+    paddingHorizontal: 20,
+    paddingBottom: 12,
   },
   markAllBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 5,
     marginLeft: "auto",
   },
-  markAllText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 12,
-    color: colors.primary,
-  },
-
-  list: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.lg,
-    gap: spacing.sm + 2,
-  },
-  card: {
+  markAllText: { fontFamily: fonts.bodySemiBold, fontSize: 13 },
+  list: { paddingHorizontal: 20 },
+  center: { paddingVertical: 40, alignItems: "center" },
+  footerSpace: { height: 24 },
+  row: {
     flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.outlineVariant,
+    gap: 14,
+    paddingVertical: 18,
+    borderTopWidth: 1,
   },
-  unreadCard: {
-    borderLeftWidth: 4,
-  },
-  cardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-  },
-  cardTitle: {
-    flex: 1,
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.onSurface,
-  },
-  cardTime: {
+  rail: { width: 12, alignItems: "center", paddingTop: 3 },
+  dot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1.5 },
+  rowBody: { flex: 1 },
+  rowMeta: { flexDirection: "row", alignItems: "center", gap: 6 },
+  rowKind: { flex: 1 },
+  rowTitle: { fontSize: 17, lineHeight: 23, marginTop: 6 },
+  rowMessage: {
     fontFamily: fonts.body,
-    fontSize: 11,
-    color: colors.textMuted,
+    fontSize: 15,
+    lineHeight: 22,
+    marginTop: 3,
   },
-  cardMessage: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textSecondary,
-    marginTop: 4,
-    lineHeight: 18,
-  },
-  cardAction: {
+  rowAction: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 2,
-    marginTop: 6,
+    gap: 4,
+    marginTop: 10,
   },
-  cardActionText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 12,
-    color: colors.primary,
-  },
-  center: {
-    paddingVertical: spacing.xl,
-    alignItems: "center",
-  },
-  footerLoader: {
-    paddingVertical: spacing.lg,
-    alignItems: "center",
-  },
+  rowActionText: { fontFamily: fonts.bodySemiBold, fontSize: 14 },
 });

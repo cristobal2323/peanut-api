@@ -282,6 +282,66 @@ export const NavRow = ({
   );
 };
 
+/** Filter chip: inverts to ink when selected. */
+export const Chip = ({
+  label,
+  active,
+  onPress,
+  icon,
+  disabled,
+}: {
+  label: string;
+  active?: boolean;
+  onPress?: () => void;
+  icon?: IconName;
+  disabled?: boolean;
+}) => {
+  const { c } = useAppTheme();
+  const fg = active ? c.onAction : c.ink;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!active, disabled: !!disabled }}
+      disabled={disabled}
+      hitSlop={{ top: 4, bottom: 4 }}
+      onPress={() => {
+        haptics.selection();
+        onPress?.();
+      }}
+      style={[
+        styles.chip,
+        {
+          backgroundColor: active ? c.action : "transparent",
+          borderColor: active ? c.action : c.rule,
+          opacity: disabled ? 0.4 : 1,
+        },
+      ]}
+    >
+      {icon && <MaterialCommunityIcons name={icon} size={15} color={fg} />}
+      <Text style={[styles.chipText, { color: fg }]}>{label}</Text>
+    </Pressable>
+  );
+};
+
+/** Quiet empty state: a faint mark and one line of text. */
+export const EmptyNote = ({
+  icon,
+  message,
+}: {
+  icon: IconName;
+  message: string;
+}) => {
+  const { c } = useAppTheme();
+  return (
+    <View style={styles.emptyNote}>
+      <MaterialCommunityIcons name={icon} size={34} color={c.inkFaint} />
+      <Text style={[styles.emptyNoteText, { color: c.inkMuted }]}>
+        {message}
+      </Text>
+    </View>
+  );
+};
+
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 /** Confidence dial: the ring fills and the number counts up to `value` (0-100). */
@@ -384,6 +444,28 @@ export const ConfidenceDial = ({
 };
 
 const styles = StyleSheet.create({
+  chip: {
+    height: 40,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  chipText: { fontFamily: fonts.bodySemiBold, fontSize: 14 },
+  emptyNote: {
+    alignItems: "center",
+    paddingVertical: 56,
+    paddingHorizontal: 24,
+    gap: 12,
+  },
+  emptyNoteText: {
+    fontFamily: fonts.body,
+    fontSize: 16,
+    lineHeight: 23,
+    textAlign: "center",
+  },
   mono: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.4 },
   button: {
     height: 56,

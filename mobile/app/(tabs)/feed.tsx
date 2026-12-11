@@ -1,31 +1,34 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  View,
-  StyleSheet,
-  FlatList,
-  ScrollView,
-  Pressable,
-  TextInput,
-  Modal,
   ActivityIndicator,
   Alert,
+  FlatList,
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAuthStore } from "../../src/store/auth";
-import { Text } from "react-native-paper";
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import * as Location from "expo-location";
-import { EmptyState } from "../../src/components/EmptyState";
-import { DogCard } from "../../src/components/DogCard";
+import { useAuthStore } from "../../src/store/auth";
 import { MultiSelectField } from "../../src/components/MultiSelectField";
 import {
   LocationSearchField,
   SelectedLocation,
 } from "../../src/components/LocationSearchField";
 import type { SelectOption } from "../../src/components/SearchableSelect";
-import { spacing, colors, radii, fonts } from "../../src/theme";
+import { fonts, useAppTheme, type Palette } from "../../src/theme";
 import {
   lostReportsApi,
   mapApiLostReportToCommunityReport,
@@ -36,10 +39,121 @@ import {
   mapSightingToCommunityReport,
   PublicSightingStatusParam,
 } from "../../src/api/sightings";
-import { breedsApi, BreedOption } from "../../src/api/breeds";
-import { colorsApi, ColorOption } from "../../src/api/colors";
+import { breedsApi } from "../../src/api/breeds";
+import { colorsApi } from "../../src/api/colors";
 import { queryKeys } from "../../src/lib/queryClient";
 import { usePreferencesStore } from "../../src/store/preferences";
+import type { CommunityReport, ReportType } from "../../src/types";
+import {
+  Button,
+  Chip,
+  CircleButton,
+  EmptyNote,
+  Mono,
+  NosePrint,
+  Stamp,
+  seedFromId,
+} from "../../src/components/passport";
+
+const STATUS: Record<
+  ReportType,
+  { label: string; tone: (c: Palette) => string }
+> = {
+  lost: { label: "Perdido", tone: (c) => c.lost },
+  sighting: { label: "Avistado", tone: (c) => c.trufaDeep },
+  found: { label: "Encontrado", tone: (c) => c.safe },
+};
+
+/** One report in the feed: photo, stamp and an editorial text block. */
+function ReportEntry({
+  item,
+  onPress,
+  children,
+}: {
+  item: CommunityReport;
+  onPress?: () => void;
+  children?: React.ReactNode;
+}) {
+  const { c } = useAppTheme();
+  const status = STATUS[item.reportType];
+  const meta = [
+    timeAgo(item.createdAt),
+    item.distanceKm != null ? `${item.distanceKm} km` : null,
+  ]
+    .filter(Boolean)
+    .join("  ·  ");
+
+  return (
+    <View style={[styles.entry, { borderColor: c.rule }]}>
+      <Pressable
+        accessibilityRole={onPress ? "button" : undefined}
+        accessibilityLabel={`${item.dogName}, ${status.label}. ${meta}`}
+        disabled={!onPress}
+        onPress={onPress}
+        style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}
+      >
+        {item.photo ? (
+          <Image source={{ uri: item.photo }} style={styles.photo} />
+        ) : (
+          <View
+            style={[
+              styles.photo,
+              styles.photoFallback,
+              { backgroundColor: c.paperSunk },
+            ]}
+          >
+            <NosePrint
+              seed={seedFromId(item.id)}
+              size={120}
+              color={c.inkFaint}
+              draw={false}
+            />
+          </View>
+        )}
+        <View style={styles.entryHead}>
+          <View style={styles.entryTitle}>
+            <Mono color={c.inkFaint}>{meta.toUpperCase()}</Mono>
+            <Text style={[styles.dogName, { color: c.ink }]} numberOfLines={1}>
+              {item.dogName}
+            </Text>
+            {!!item.breed && (
+              <Text style={[styles.breed, { color: c.inkMuted }]}>
+                {item.breed}
+              </Text>
+            )}
+          </View>
+          <View style={styles.stampWrap}>
+            <Stamp label={status.label} color={status.tone(c)} />
+          </View>
+        </View>
+        {!!item.description && (
+          <Text
+            style={[styles.description, { color: c.inkMuted }]}
+            numberOfLines={2}
+          >
+            {item.description}
+          </Text>
+        )}
+        {!!item.location && (
+          <View style={styles.locationRow}>
+            <MaterialCommunityIcons
+              name="map-marker-outline"
+              size={16}
+              color={c.inkFaint}
+            />
+            <Text
+              style={[styles.location, { color: c.inkMuted }]}
+              numberOfLines={1}
+            >
+              {item.location}
+            </Text>
+          </View>
+        )}
+      </Pressable>
+      {children}
+    </View>
+  );
+}
 
 type FilterValue = "all" | "lost" | "found" | "sighting";
 type DateFilter = "today" | "week" | "month";
@@ -93,6 +207,7 @@ export default function FeedScreen() {
   const qc = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const listRef = useRef<FlatList>(null);
+  const { c } = useAppTheme();
 
   const [activeFilter, setActiveFilter] = useState<FilterValue>("all");
   const [showFilters, setShowFilters] = useState(true);
@@ -103,11 +218,12 @@ export default function FeedScreen() {
   const [colorFilters, setColorFilters] = useState<string[]>([]);
   const [showSheet, setShowSheet] = useState(false);
   const [searchLocation, setSearchLocation] = useState<SelectedLocation | null>(
-    null
+    null,
   );
-  const [userCoords, setUserCoords] = useState<
-    { latitude: number; longitude: number } | null
-  >(null);
+  const [userCoords, setUserCoords] = useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -147,7 +263,7 @@ export default function FeedScreen() {
     () => ({
       status: statusParam(activeFilter),
       search: debouncedSearch.trim() || undefined,
-      maxKm: canFilterByDistance ? effectiveDistance ?? undefined : undefined,
+      maxKm: canFilterByDistance ? (effectiveDistance ?? undefined) : undefined,
       lat: canFilterByDistance ? activeCenter?.latitude : undefined,
       lng: canFilterByDistance ? activeCenter?.longitude : undefined,
       since: sinceIso,
@@ -165,7 +281,7 @@ export default function FeedScreen() {
       colorFilters,
       canFilterByDistance,
       searchLocation,
-    ]
+    ],
   );
 
   const {
@@ -181,19 +297,30 @@ export default function FeedScreen() {
     queryKey: [...queryKeys.lostReportsPublic, filterKey],
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
-      lostReportsApi.listPublic({ ...filterKey, skip: pageParam, take: PAGE_SIZE }),
+      lostReportsApi.listPublic({
+        ...filterKey,
+        skip: pageParam,
+        take: PAGE_SIZE,
+      }),
     getNextPageParam: (last) => last.nextCursor,
   });
 
   const sightingsFilterKey = useMemo(
     () => ({
-      maxKm: canFilterByDistance ? effectiveDistance ?? undefined : undefined,
+      maxKm: canFilterByDistance ? (effectiveDistance ?? undefined) : undefined,
       lat: canFilterByDistance ? activeCenter?.latitude : undefined,
       lng: canFilterByDistance ? activeCenter?.longitude : undefined,
       since: sinceIso,
       status: sightingStatusParam(activeFilter),
     }),
-    [canFilterByDistance, effectiveDistance, activeCenter?.latitude, activeCenter?.longitude, sinceIso, activeFilter]
+    [
+      canFilterByDistance,
+      effectiveDistance,
+      activeCenter?.latitude,
+      activeCenter?.longitude,
+      sinceIso,
+      activeFilter,
+    ],
   );
 
   const { data: sightingsPage } = useQuery({
@@ -206,23 +333,23 @@ export default function FeedScreen() {
     const lrItems =
       activeFilter === "sighting"
         ? []
-        : data?.pages.flatMap((p) => p.items) ?? [];
+        : (data?.pages.flatMap((p) => p.items) ?? []);
     const lr = lrItems.map((r) =>
-      mapApiLostReportToCommunityReport(r, locale, activeCenter)
+      mapApiLostReportToCommunityReport(r, locale, activeCenter),
     );
 
     const allSightings =
       activeFilter === "lost"
         ? []
         : (sightingsPage?.items ?? []).map((s) =>
-            mapSightingToCommunityReport(s, locale, activeCenter)
+            mapSightingToCommunityReport(s, locale, activeCenter),
           );
 
     if (!allSightings.length) return lr;
 
     return [...lr, ...allSightings].sort(
       (a, b) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
   }, [data, sightingsPage, locale, activeCenter, activeFilter]);
 
@@ -248,55 +375,72 @@ export default function FeedScreen() {
 
   const breedOptions = useMemo<SelectOption[]>(
     () => breeds.map((b) => ({ id: b.id, label: b.name })),
-    [breeds]
+    [breeds],
   );
 
   const colorOptionItems = useMemo<SelectOption[]>(
     () =>
-      colorOptions.map((c) => ({
-        id: c.id,
-        label: c.name,
-        hint: c.hex ?? undefined,
+      colorOptions.map((option) => ({
+        id: option.id,
+        label: option.name,
+        hint: option.hex ?? undefined,
       })),
-    [colorOptions]
+    [colorOptions],
   );
 
-  const renderHeader = () => (
-    <View style={styles.listHeader}>
-      <View style={styles.banner}>
-        <View style={styles.bannerIcon}>
-          <MaterialCommunityIcons
-            name="map-marker-radius"
-            size={24}
-            color={colors.primaryContainer}
-          />
-        </View>
-        <View style={styles.bannerText}>
-          <Text style={styles.bannerTitle}>
-            {reports.length} {reports.length === 1 ? "reporte" : "reportes"}
-          </Text>
-          <Text style={styles.bannerSubtitle}>
-            {canFilterByDistance
-              ? `Dentro de ${effectiveDistance} km de ${searchLocation ? searchLocation.name.split(",")[0].trim() : "ti"}`
-              : "Comunidad completa"}
-          </Text>
-        </View>
-      </View>
-    </View>
-  );
+  const scope = canFilterByDistance
+    ? `Dentro de ${effectiveDistance} km de ${searchLocation ? searchLocation.name.split(",")[0].trim() : "ti"}`
+    : "Comunidad completa";
+
+  const confirmSighting = (
+    item: CommunityReport,
+    action: "found" | "close",
+  ) => {
+    const found = action === "found";
+    Alert.alert(
+      found ? "Marcar como encontrado" : "Cerrar reporte",
+      found
+        ? "¿El perro fue reunido con su dueño?"
+        : "El reporte dejará de mostrarse en la comunidad.",
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: found ? "Sí, encontrado" : "Cerrar",
+          style: found ? "default" : "destructive",
+          onPress: async () => {
+            try {
+              const realId = item.id.replace("sighting-", "");
+              if (found) await sightingsApi.markFound(realId);
+              else await sightingsApi.close(realId);
+              qc.invalidateQueries({ queryKey: queryKeys.sightingsPublic });
+            } catch {
+              Alert.alert(
+                "Error",
+                found ? "No se pudo actualizar" : "No se pudo cerrar",
+              );
+            }
+          },
+        },
+      ],
+    );
+  };
 
   return (
-    <View style={styles.container}>
-      <View style={[styles.stickyHeader, { paddingTop: insets.top + spacing.md }]}>
+    <View style={[styles.container, { backgroundColor: c.paper }]}>
+      <View style={[styles.stickyHeader, { paddingTop: insets.top + 18 }]}>
         <View style={styles.header}>
           <View style={styles.headerLeft}>
-            <Text style={styles.title}>Comunidad</Text>
-            <Text style={styles.subtitle}>
-              Ayuda a reunir a las familias con sus mascotas
+            <Mono color={c.inkFaint}>COMUNIDAD</Mono>
+            <Text style={[styles.title, { color: c.ink }]}>
+              De vuelta a <Text style={styles.titleItalic}>casa</Text>
             </Text>
           </View>
-          <Pressable
-            style={styles.filterButton}
+          <CircleButton
+            icon={showFilters ? "filter-variant-remove" : "filter-variant"}
+            label={
+              showFilters ? "Ocultar y limpiar filtros" : "Mostrar filtros"
+            }
+            tone="line"
             onPress={() => {
               setShowFilters((v) => !v);
               if (showFilters) {
@@ -305,45 +449,75 @@ export default function FeedScreen() {
                 clearAllFilters();
               }
             }}
-          >
-            <MaterialCommunityIcons
-              name={showFilters ? "filter-variant-remove" : "filter-variant"}
-              size={22}
-              color={colors.onSurface}
-            />
-          </Pressable>
+          />
         </View>
 
         {showFilters && (
           <View style={styles.searchRow}>
-            <View style={styles.searchBar}>
-              <MaterialCommunityIcons name="magnify" size={20} color={colors.textMuted} />
+            <View
+              style={[
+                styles.searchBar,
+                { borderColor: c.rule, backgroundColor: c.paperRaised },
+              ]}
+            >
+              <MaterialCommunityIcons
+                name="magnify"
+                size={20}
+                color={c.inkFaint}
+              />
               <TextInput
-                style={styles.searchInput}
+                style={[styles.searchInput, { color: c.ink }]}
                 placeholder="Buscar por nombre, descripción..."
-                placeholderTextColor={colors.textMuted}
+                placeholderTextColor={c.inkFaint}
+                accessibilityLabel="Buscar reportes"
                 value={searchQuery}
                 onChangeText={setSearchQuery}
                 returnKeyType="search"
               />
               {searchQuery.length > 0 && (
-                <Pressable onPress={() => setSearchQuery("")}>
-                  <MaterialCommunityIcons name="close-circle" size={18} color={colors.textMuted} />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Borrar búsqueda"
+                  hitSlop={10}
+                  onPress={() => setSearchQuery("")}
+                >
+                  <MaterialCommunityIcons
+                    name="close-circle"
+                    size={18}
+                    color={c.inkFaint}
+                  />
                 </Pressable>
               )}
             </View>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                activeExtraCount > 0
+                  ? `Filtros, ${activeExtraCount} activos`
+                  : "Filtros"
+              }
               onPress={() => setShowSheet(true)}
-              style={[styles.filtrosBtn, activeExtraCount > 0 && styles.filtrosBtnActive]}
+              style={[
+                styles.filtrosBtn,
+                {
+                  backgroundColor:
+                    activeExtraCount > 0 ? c.action : "transparent",
+                  borderColor: activeExtraCount > 0 ? c.action : c.rule,
+                },
+              ]}
             >
               <MaterialCommunityIcons
                 name="tune-variant"
                 size={20}
-                color={activeExtraCount > 0 ? colors.onPrimary : colors.onSurface}
+                color={activeExtraCount > 0 ? c.onAction : c.ink}
               />
               {activeExtraCount > 0 && (
-                <View style={styles.filtrosBadge}>
-                  <Text style={styles.filtrosBadgeText}>{activeExtraCount}</Text>
+                <View
+                  style={[styles.filtrosBadge, { backgroundColor: c.trufa }]}
+                >
+                  <Text style={[styles.filtrosBadgeText, { color: c.onTrufa }]}>
+                    {activeExtraCount}
+                  </Text>
                 </View>
               )}
             </Pressable>
@@ -357,20 +531,14 @@ export default function FeedScreen() {
             contentContainerStyle={styles.filtersRow}
             style={styles.filtersScroll}
           >
-            {FILTERS.map((f) => {
-              const active = activeFilter === f.value;
-              return (
-                <Pressable
-                  key={f.value}
-                  onPress={() => setActiveFilter(f.value)}
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                    {f.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
+            {FILTERS.map((f) => (
+              <Chip
+                key={f.value}
+                label={f.label}
+                active={activeFilter === f.value}
+                onPress={() => setActiveFilter(f.value)}
+              />
+            ))}
           </ScrollView>
         )}
       </View>
@@ -381,100 +549,78 @@ export default function FeedScreen() {
         animationType="slide"
         onRequestClose={() => setShowSheet(false)}
       >
-        <Pressable style={styles.sheetOverlay} onPress={() => setShowSheet(false)}>
-          <Pressable style={styles.sheetContent} onPress={() => {}}>
-            <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>Filtros</Text>
+        <Pressable
+          style={styles.sheetOverlay}
+          onPress={() => setShowSheet(false)}
+        >
+          <Pressable
+            style={[
+              styles.sheetContent,
+              { backgroundColor: c.paper, paddingBottom: insets.bottom + 16 },
+            ]}
+            onPress={() => {}}
+          >
+            <View style={[styles.sheetHandle, { backgroundColor: c.rule }]} />
+            <Text style={[styles.sheetTitle, { color: c.ink }]}>Filtros</Text>
 
-            <ScrollView showsVerticalScrollIndicator={false} style={styles.sheetScroll}>
-              {/* Location search */}
-              <View style={{ marginTop: spacing.xs }}>
-                <LocationSearchField
-                  label="Ubicación"
-                  value={searchLocation}
-                  onChange={setSearchLocation}
-                  placeholder="Centrar búsqueda en una dirección"
-                  searchPlaceholder="Ej: Santiago, Madrid..."
-                />
-              </View>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              style={styles.sheetScroll}
+            >
+              <LocationSearchField
+                label="Ubicación"
+                value={searchLocation}
+                onChange={setSearchLocation}
+                placeholder="Centrar búsqueda en una dirección"
+                searchPlaceholder="Ej: Santiago, Madrid..."
+              />
 
-              {/* Distance */}
-              <Text style={styles.sheetSectionTitle}>Distancia</Text>
+              <Mono color={c.inkFaint} style={styles.sheetLabel}>
+                DISTANCIA
+              </Mono>
               {!activeCenter && (
-                <Text style={styles.sheetHint}>
-                  Activa la ubicación o busca una dirección para usar este filtro
+                <Text style={[styles.sheetHint, { color: c.inkMuted }]}>
+                  Activa la ubicación o busca una dirección para usar este
+                  filtro
                 </Text>
               )}
               <View style={styles.sheetChipsWrap}>
-                {([1, 5, 10, 25] as const).map((km) => {
-                  const active = distanceFilter === km;
-                  const disabled = !activeCenter;
-                  return (
-                    <Pressable
-                      key={`d-${km}`}
-                      onPress={() =>
-                        !disabled && setDistanceFilter(active ? null : km)
-                      }
-                      disabled={disabled}
-                      style={[
-                        styles.filterChip,
-                        active && styles.filterChipActive,
-                        disabled && styles.filterChipDisabled,
-                      ]}
-                    >
-                      <MaterialCommunityIcons
-                        name="map-marker-distance"
-                        size={14}
-                        color={active ? colors.onPrimary : colors.textMuted}
-                      />
-                      <Text
-                        style={[
-                          styles.filterChipText,
-                          active && styles.filterChipTextActive,
-                        ]}
-                      >
-                        {"< "}{km} km
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+                {([1, 5, 10, 25] as const).map((km) => (
+                  <Chip
+                    key={`d-${km}`}
+                    label={`< ${km} km`}
+                    active={distanceFilter === km}
+                    disabled={!activeCenter}
+                    onPress={() =>
+                      setDistanceFilter(distanceFilter === km ? null : km)
+                    }
+                  />
+                ))}
               </View>
 
-              {/* Date */}
-              <Text style={styles.sheetSectionTitle}>Fecha</Text>
+              <Mono color={c.inkFaint} style={styles.sheetLabel}>
+                FECHA
+              </Mono>
               <View style={styles.sheetChipsWrap}>
-                {([
-                  { value: "today" as DateFilter, label: "Hoy" },
-                  { value: "week" as DateFilter, label: "Semana" },
-                  { value: "month" as DateFilter, label: "Mes" },
-                ]).map((d) => {
-                  const active = dateFilter === d.value;
-                  return (
-                    <Pressable
-                      key={`t-${d.value}`}
-                      onPress={() => setDateFilter(active ? null : d.value)}
-                      style={[styles.filterChip, active && styles.filterChipActive]}
-                    >
-                      <MaterialCommunityIcons
-                        name="calendar-outline"
-                        size={14}
-                        color={active ? colors.onPrimary : colors.textMuted}
-                      />
-                      <Text
-                        style={[
-                          styles.filterChipText,
-                          active && styles.filterChipTextActive,
-                        ]}
-                      >
-                        {d.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+                {(
+                  [
+                    { value: "today", label: "Hoy" },
+                    { value: "week", label: "Semana" },
+                    { value: "month", label: "Mes" },
+                  ] as { value: DateFilter; label: string }[]
+                ).map((d) => (
+                  <Chip
+                    key={`t-${d.value}`}
+                    label={d.label}
+                    active={dateFilter === d.value}
+                    onPress={() =>
+                      setDateFilter(dateFilter === d.value ? null : d.value)
+                    }
+                  />
+                ))}
               </View>
 
-              {/* Breed */}
-              <View style={{ marginTop: spacing.md }}>
+              <View style={styles.sheetField}>
                 <MultiSelectField
                   label="Raza"
                   placeholder="Todas las razas"
@@ -485,8 +631,7 @@ export default function FeedScreen() {
                 />
               </View>
 
-              {/* Color */}
-              <View style={{ marginTop: spacing.md }}>
+              <View style={styles.sheetField}>
                 <MultiSelectField
                   label="Color"
                   placeholder="Todos los colores"
@@ -497,7 +642,10 @@ export default function FeedScreen() {
                   renderOptionLeading={(opt) =>
                     opt.hint ? (
                       <View
-                        style={[styles.colorDot, { backgroundColor: opt.hint }]}
+                        style={[
+                          styles.colorDot,
+                          { backgroundColor: opt.hint, borderColor: c.rule },
+                        ]}
                       />
                     ) : null
                   }
@@ -507,16 +655,17 @@ export default function FeedScreen() {
 
             <View style={styles.sheetActions}>
               {activeExtraCount > 0 && (
-                <Pressable style={styles.sheetClearBtn} onPress={clearAllFilters}>
-                  <Text style={styles.sheetClearText}>Limpiar</Text>
-                </Pressable>
+                <Button
+                  label="Limpiar"
+                  variant="outline"
+                  onPress={clearAllFilters}
+                />
               )}
-              <Pressable
-                style={styles.sheetApplyBtn}
+              <Button
+                label="Aplicar filtros"
                 onPress={() => setShowSheet(false)}
-              >
-                <Text style={styles.sheetApplyText}>Aplicar filtros</Text>
-              </Pressable>
+                style={styles.flex}
+              />
             </View>
           </Pressable>
         </Pressable>
@@ -527,104 +676,61 @@ export default function FeedScreen() {
         data={reports}
         keyExtractor={(r) => r.id}
         contentContainerStyle={styles.content}
-        ListHeaderComponent={renderHeader}
+        ListHeaderComponent={
+          <View style={[styles.summary, { borderColor: c.rule }]}>
+            <Text style={[styles.summaryCount, { color: c.ink }]}>
+              {String(reports.length).padStart(2, "0")}
+            </Text>
+            <View style={styles.flex}>
+              <Mono color={c.inkMuted}>
+                {reports.length === 1 ? "REPORTE" : "REPORTES"}
+              </Mono>
+              <Text
+                style={[styles.summaryScope, { color: c.inkMuted }]}
+                numberOfLines={1}
+              >
+                {scope}
+              </Text>
+            </View>
+          </View>
+        }
         renderItem={({ item }) => {
           const isMine = !!item.reporterId && item.reporterId === user?.id;
           const isSighting = item.id.startsWith("sighting-");
-          const isActiveSighting = isMine && isSighting && item.reportType === "sighting";
+          const isActiveSighting =
+            isMine && isSighting && item.reportType === "sighting";
           return (
-            <View style={styles.cardSpacing}>
-              <DogCard
-                photo={item.photo}
-                name={item.dogName}
-                breed={item.breed}
-                description={item.description}
-                status={item.reportType}
-                distanceKm={item.distanceKm}
-                date={timeAgo(item.createdAt)}
-                location={item.location}
-                onPress={
-                  !isSighting
-                    ? () =>
-                        router.push({
-                          pathname: "/report/[id]",
-                          params: { id: item.id },
-                        })
-                    : undefined
-                }
-              />
+            <ReportEntry
+              item={item}
+              onPress={
+                !isSighting
+                  ? () =>
+                      router.push({
+                        pathname: "/report/[id]",
+                        params: { id: item.id },
+                      })
+                  : undefined
+              }
+            >
               {isActiveSighting && (
                 <View style={styles.sightingActions}>
-                  <Pressable
-                    style={styles.foundBtn}
-                    onPress={() =>
-                      Alert.alert(
-                        "Marcar como encontrado",
-                        "¿El perro fue reunido con su dueño?",
-                        [
-                          { text: "Cancelar", style: "cancel" },
-                          {
-                            text: "Sí, encontrado",
-                            onPress: async () => {
-                              try {
-                                const realId = item.id.replace("sighting-", "");
-                                await sightingsApi.markFound(realId);
-                                qc.invalidateQueries({
-                                  queryKey: queryKeys.sightingsPublic,
-                                });
-                              } catch {
-                                Alert.alert("Error", "No se pudo actualizar");
-                              }
-                            },
-                          },
-                        ]
-                      )
-                    }
-                  >
-                    <MaterialCommunityIcons
-                      name="check-circle-outline"
-                      size={16}
-                      color={colors.secondary}
-                    />
-                    <Text style={styles.foundBtnText}>Encontrado</Text>
-                  </Pressable>
-                  <Pressable
-                    style={styles.closeReportBtn}
-                    onPress={() =>
-                      Alert.alert(
-                        "Cerrar reporte",
-                        "El reporte dejará de mostrarse en la comunidad.",
-                        [
-                          { text: "Cancelar", style: "cancel" },
-                          {
-                            text: "Cerrar",
-                            style: "destructive",
-                            onPress: async () => {
-                              try {
-                                const realId = item.id.replace("sighting-", "");
-                                await sightingsApi.close(realId);
-                                qc.invalidateQueries({
-                                  queryKey: queryKeys.sightingsPublic,
-                                });
-                              } catch {
-                                Alert.alert("Error", "No se pudo cerrar");
-                              }
-                            },
-                          },
-                        ]
-                      )
-                    }
-                  >
-                    <MaterialCommunityIcons
-                      name="close-circle-outline"
-                      size={16}
-                      color={colors.error}
-                    />
-                    <Text style={styles.closeReportText}>Cerrar</Text>
-                  </Pressable>
+                  <Button
+                    label="Encontrado"
+                    icon="check-circle-outline"
+                    variant="outline"
+                    style={styles.flex}
+                    onPress={() => confirmSighting(item, "found")}
+                  />
+                  <Button
+                    label="Cerrar"
+                    icon="close-circle-outline"
+                    variant="danger"
+                    style={styles.flex}
+                    onPress={() => confirmSighting(item, "close")}
+                  />
                 </View>
               )}
-            </View>
+            </ReportEntry>
           );
         }}
         onEndReached={() => {
@@ -636,19 +742,22 @@ export default function FeedScreen() {
         ListEmptyComponent={
           isLoading ? (
             <View style={styles.centerFeedback}>
-              <ActivityIndicator color={colors.primary} />
+              <ActivityIndicator color={c.trufa} />
             </View>
           ) : (
-            <EmptyState icon="map-marker-off" message="No hay reportes en esta categoría" />
+            <EmptyNote
+              icon="map-marker-off-outline"
+              message="No hay reportes en esta categoría"
+            />
           )
         }
         ListFooterComponent={
           isFetchingNextPage ? (
-            <View style={styles.footerLoader}>
-              <ActivityIndicator color={colors.primary} />
+            <View style={styles.centerFeedback}>
+              <ActivityIndicator color={c.trufa} />
             </View>
           ) : (
-            <View style={{ height: spacing.xxl }} />
+            <View style={styles.footerSpace} />
           )
         }
         showsVerticalScrollIndicator={false}
@@ -658,324 +767,137 @@ export default function FeedScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  stickyHeader: {
-    backgroundColor: colors.background,
-    paddingHorizontal: spacing.lg,
-    zIndex: 10,
-  },
-  content: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.lg,
-  },
-  listHeader: {
-    paddingTop: spacing.xs,
-  },
+  container: { flex: 1 },
+  flex: { flex: 1 },
+  stickyHeader: { paddingHorizontal: 20, zIndex: 10 },
   header: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "flex-start",
-    marginBottom: spacing.md,
+    gap: 12,
+    marginBottom: 16,
   },
   headerLeft: { flex: 1 },
   title: {
-    fontSize: 28,
-    fontFamily: fonts.heading,
-    color: colors.onSurface,
-  },
-  subtitle: {
-    fontSize: 14,
-    fontFamily: fonts.body,
-    color: colors.textMuted,
+    fontFamily: fonts.displayMedium,
+    fontSize: 34,
+    lineHeight: 38,
     marginTop: 4,
   },
-  filterButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 4,
-  },
-
-  filtersScroll: { marginBottom: spacing.md },
-  filtersRow: { gap: spacing.sm },
-  chip: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radii.full,
-    backgroundColor: colors.surfaceContainerLow,
-    borderWidth: 1,
-    borderColor: colors.outlineVariant,
-  },
-  chipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  chipText: {
-    fontSize: 14,
-    fontFamily: fonts.bodyMedium,
-    color: colors.onSurface,
-  },
-  chipTextActive: {
-    color: colors.onPrimary,
-    fontFamily: fonts.bodySemiBold,
-  },
-
-  searchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    marginBottom: spacing.md,
-  },
+  titleItalic: { fontFamily: fonts.displayItalic },
+  searchRow: { flexDirection: "row", gap: 10 },
   searchBar: {
     flex: 1,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    paddingHorizontal: 16,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.surfaceContainerLow,
-    borderRadius: radii.full,
-    borderWidth: 1,
-    borderColor: colors.outlineVariant,
-    paddingHorizontal: 14,
-    height: 42,
     gap: 8,
   },
   searchInput: {
     flex: 1,
     fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.onSurface,
-    padding: 0,
+    fontSize: 16,
+    paddingVertical: 0,
   },
-
   filtrosBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1.5,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colors.surfaceContainerLow,
-    borderWidth: 1,
-    borderColor: colors.outlineVariant,
-  },
-  filtrosBtnActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
   },
   filtrosBadge: {
     position: "absolute",
     top: -4,
     right: -4,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: colors.error,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 5,
     alignItems: "center",
     justifyContent: "center",
   },
-  filtrosBadgeText: {
-    fontSize: 10,
-    fontFamily: fonts.bodySemiBold,
-    color: "#fff",
+  filtrosBadgeText: { fontFamily: fonts.monoMedium, fontSize: 11 },
+  filtersScroll: { marginHorizontal: -20, marginTop: 12, flexGrow: 0 },
+  filtersRow: { paddingHorizontal: 20, gap: 8, paddingBottom: 12 },
+  content: { paddingHorizontal: 20, paddingBottom: 16 },
+  summary: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    paddingVertical: 14,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
   },
-
+  summaryCount: { fontFamily: fonts.mono, fontSize: 34, lineHeight: 38 },
+  summaryScope: { fontFamily: fonts.body, fontSize: 14, marginTop: 2 },
+  entry: { paddingVertical: 20, borderBottomWidth: 1 },
+  photo: { width: "100%", height: 220, borderRadius: 22 },
+  photoFallback: { alignItems: "center", justifyContent: "center" },
+  entryHead: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+    marginTop: 16,
+  },
+  entryTitle: { flex: 1, minWidth: 0 },
+  dogName: {
+    fontFamily: fonts.display,
+    fontSize: 28,
+    lineHeight: 32,
+    marginTop: 4,
+  },
+  breed: { fontFamily: fonts.bodyMedium, fontSize: 15, marginTop: 1 },
+  stampWrap: { marginTop: 16 },
+  description: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    lineHeight: 22,
+    marginTop: 10,
+  },
+  locationRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 10,
+  },
+  location: { flex: 1, fontFamily: fonts.body, fontSize: 14 },
+  sightingActions: { flexDirection: "row", gap: 10, marginTop: 16 },
+  centerFeedback: { paddingVertical: 40, alignItems: "center" },
+  footerSpace: { height: 24 },
   sheetOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.4)",
+    backgroundColor: "rgba(23,18,14,0.5)",
     justifyContent: "flex-end",
   },
   sheetContent: {
-    backgroundColor: colors.surfaceContainerLowest,
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xxl,
-    maxHeight: "80%",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    maxHeight: "86%",
   },
-  sheetScroll: {
-    marginBottom: spacing.md,
-  },
-  sheetHandle: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.outlineVariant,
-    alignSelf: "center",
-    marginTop: spacing.md,
-    marginBottom: spacing.lg,
-  },
+  sheetHandle: { alignSelf: "center", width: 40, height: 4, borderRadius: 2 },
   sheetTitle: {
-    fontSize: 20,
-    fontFamily: fonts.heading,
-    color: colors.onSurface,
-    marginBottom: spacing.lg,
+    fontFamily: fonts.displayMedium,
+    fontSize: 28,
+    lineHeight: 32,
+    marginTop: 16,
+    marginBottom: 12,
   },
-  sheetSectionTitle: {
-    fontSize: 14,
-    fontFamily: fonts.headingMedium,
-    color: colors.textMuted,
-    marginBottom: spacing.sm,
-    marginTop: spacing.md,
-  },
+  sheetScroll: { flexGrow: 0 },
+  sheetLabel: { marginTop: 22, marginBottom: 10 },
   sheetHint: {
-    fontSize: 12,
     fontFamily: fonts.body,
-    color: colors.textMuted,
-    marginBottom: spacing.sm,
-  },
-  sheetChipsWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.sm,
-  },
-  sheetActions: {
-    flexDirection: "row",
-    gap: spacing.md,
-    marginTop: spacing.md,
-  },
-  sheetClearBtn: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 14,
-    borderRadius: radii.full,
-    borderWidth: 1,
-    borderColor: colors.outlineVariant,
-  },
-  sheetClearText: {
-    fontSize: 15,
-    fontFamily: fonts.bodySemiBold,
-    color: colors.onSurface,
-  },
-  sheetApplyBtn: {
-    flex: 2,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 14,
-    borderRadius: radii.full,
-    backgroundColor: colors.primary,
-  },
-  sheetApplyText: {
-    fontSize: 15,
-    fontFamily: fonts.bodySemiBold,
-    color: colors.onPrimary,
-  },
-
-  filterChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: radii.full,
-    backgroundColor: colors.surfaceContainerLow,
-    borderWidth: 1,
-    borderColor: colors.outlineVariant,
-  },
-  filterChipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  filterChipDisabled: {
-    opacity: 0.4,
-  },
-  filterChipText: {
-    fontSize: 12,
-    fontFamily: fonts.bodyMedium,
-    color: colors.onSurface,
-  },
-  filterChipTextActive: {
-    color: colors.onPrimary,
-    fontFamily: fonts.bodySemiBold,
-  },
-  colorDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.outlineVariant,
-  },
-
-  banner: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.surfaceContainerLowest,
-    borderRadius: radii.xl,
-    padding: spacing.md,
-    marginBottom: spacing.lg,
-    gap: spacing.md,
-    shadowColor: colors.onSurface,
-    shadowOpacity: 0.04,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 1,
-  },
-  bannerIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.primaryFixed,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  bannerText: { flex: 1 },
-  bannerTitle: {
-    fontSize: 15,
-    fontFamily: fonts.headingMedium,
-    color: colors.onSurface,
-  },
-  bannerSubtitle: {
     fontSize: 13,
-    fontFamily: fonts.body,
-    color: colors.textMuted,
-    marginTop: 2,
+    lineHeight: 18,
+    marginBottom: 10,
   },
-
-  cardSpacing: { marginBottom: spacing.md },
-  sightingActions: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    gap: spacing.sm,
-    marginTop: spacing.xs,
-  },
-  foundBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: radii.full,
-    backgroundColor: colors.secondaryContainer,
-  },
-  foundBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 12,
-    color: colors.secondary,
-  },
-  closeReportBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: radii.full,
-    backgroundColor: colors.errorContainer,
-  },
-  closeReportText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 12,
-    color: colors.error,
-  },
-
-  centerFeedback: {
-    paddingVertical: spacing.xl,
-    alignItems: "center",
-  },
-  footerLoader: {
-    paddingVertical: spacing.lg,
-    alignItems: "center",
-  },
+  sheetChipsWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  sheetField: { marginTop: 18 },
+  colorDot: { width: 16, height: 16, borderRadius: 8, borderWidth: 1 },
+  sheetActions: { flexDirection: "row", gap: 10, marginTop: 18 },
 });
