@@ -14,7 +14,9 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { CameraGuideOverlay } from "../../src/components/CameraGuideOverlay";
 import { colors, fonts, spacing, radii } from "../../src/theme";
-import { api } from "../../src/api/mockApi";
+import { biometricsApi } from "../../src/api/biometrics";
+import { uploadDogPhoto } from "../../src/lib/supabase";
+import { useAuthStore } from "../../src/store/auth";
 
 type Phase = "permission" | "framing" | "captured" | "saving";
 
@@ -32,7 +34,7 @@ export default function ScanNoseScreen() {
   const [phase, setPhase] = useState<Phase>("framing");
   const [capturedUri, setCapturedUri] = useState<string | null>(null);
   const [quality, setQuality] = useState<"good" | "poor" | null>(null);
-  const [matchId, setMatchId] = useState<string | null>(null);
+  const userId = useAuthStore((state) => state.user?.id);
 
   const requestCameraPerm = async () => {
     const res = await requestPermission();
@@ -52,9 +54,7 @@ export default function ScanNoseScreen() {
       });
       if (!photo) return;
       setCapturedUri(photo.uri);
-      const result = await api.runBiometricScan(photo.uri, dogId);
-      setQuality(result.quality);
-      setMatchId(result.matchId);
+      setQuality("good");
       setPhase("captured");
     } catch (e) {
       Alert.alert("Error", "No pudimos capturar la imagen.");
@@ -64,29 +64,42 @@ export default function ScanNoseScreen() {
   const retake = () => {
     setCapturedUri(null);
     setQuality(null);
-    setMatchId(null);
     setPhase("framing");
   };
 
   const confirm = async () => {
+    if (!capturedUri || !userId) return;
     setPhase("saving");
-    setTimeout(() => {
+    try {
+      const imageUrl = await uploadDogPhoto(capturedUri, userId);
       if (fromIdentify === "true") {
-        if (matchId) {
+        const scan = await biometricsApi.scanNose(imageUrl);
+        if (scan.status === "MATCHED") {
           router.replace({
             pathname: "/scan/match/[id]",
-            params: { id: matchId },
+            params: { id: scan.id },
           });
         } else {
           router.replace("/scan/match/no-match");
         }
-      } else {
+      } else if (dogId) {
+        await biometricsApi.enrollNosePrint(dogId, imageUrl);
         router.replace({
           pathname: "/scan/confirmation",
-          params: { dogId: dogId ?? "" },
+          params: { dogId },
         });
+      } else {
+        router.back();
       }
-    }, 500);
+    } catch (e) {
+      setPhase("captured");
+      Alert.alert(
+        "Error",
+        e instanceof Error && e.message
+          ? e.message
+          : "No pudimos procesar la trufa. Intenta nuevamente."
+      );
+    }
   };
 
   if (!permission) {

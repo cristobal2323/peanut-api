@@ -1,0 +1,27 @@
+# TrufaNet v0 — configuración inicial (ResNet18 + ArcFace)
+model: resnet18        # resnet18 | resnet50
+pretrained: true
+device: auto           # auto -> mps (Apple Silicon) | cuda | cpu
+image_size: 224
+batch_size: 16
+embedding_size: 512
+epochs: 30
+
+# Optimización
+lr: 0.0005
+weight_decay: 0.0005
+num_workers: 4
+
+# ArcFace
+arcface_scale: 30.0
+arcface_margin: 0.3
+
+# Datos: data_dir/<id_perro>/*.jpg  (una carpeta por perro)
+data_dir: data/noses
+val_identity_fraction: 0.2   # perros completos reservados para evaluar (nunca vistos al entrenar)
+min_images_per_identity: 2
+seed: 42
+
+# Salida
+output: weights/trufanet.pt
+experiment: trufanet

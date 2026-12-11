@@ -1,11 +1,7 @@
-import { IsEnum, IsNumber, IsOptional, IsString, IsUUID } from 'class-validator';
+import { IsEnum, IsNumber, IsOptional, IsString } from 'class-validator';
 import { ScanMode } from '@prisma/client';
 
 export class CreateScanEventDto {
-  @IsOptional()
-  @IsUUID()
-  userId?: string;
-
   @IsString()
   imageUrl: string;
 

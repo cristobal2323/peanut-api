@@ -13,6 +13,7 @@ import { ColorsModule } from './colors/colors.module';
 import { LostReportsModule } from './lost-reports/lost-reports.module';
 import { SightingsModule } from './sightings/sightings.module';
 import { ScanEventsModule } from './scan-events/scan-events.module';
+import { BiometricsModule } from './biometrics/biometrics.module';
 import { NotificationsModule } from './notifications/notifications.module';
 
 const jwtExpiresIn: SignOptions['expiresIn'] =
@@ -37,6 +38,7 @@ const jwtExpiresIn: SignOptions['expiresIn'] =
     LostReportsModule,
     SightingsModule,
     ScanEventsModule,
+    BiometricsModule,
     NotificationsModule,
   ],
   providers: [

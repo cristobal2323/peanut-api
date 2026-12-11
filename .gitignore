@@ -31,3 +31,11 @@ prisma/dev.db-journal
 
 # Expo
 .expo/
+
+# ML
+ml/.venv/
+ml/data/
+ml/weights/
+ml/mlruns/
+ml/mlflow.db
+__pycache__/

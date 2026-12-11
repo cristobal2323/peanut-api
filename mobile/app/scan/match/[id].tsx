@@ -22,6 +22,8 @@ import {
 } from "../../../src/components/ConfidenceBar";
 import { IconCircle } from "../../../src/components/IconCircle";
 import { api } from "../../../src/api/mockApi";
+import { biometricsApi, isScanEventId, mapScanToMatch } from "../../../src/api/biometrics";
+import { usePreferencesStore } from "../../../src/store/preferences";
 import { queryKeys } from "../../../src/lib/queryClient";
 import { colors, fonts, spacing, radii } from "../../../src/theme";
 
@@ -29,9 +31,14 @@ export default function MatchDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
 
+  const locale = usePreferencesStore((state) => state.locale);
+
   const { data: match, isLoading } = useQuery({
     queryKey: queryKeys.match(id!),
-    queryFn: () => api.fetchMatch(id!),
+    queryFn: async () =>
+      isScanEventId(id!)
+        ? mapScanToMatch(await biometricsApi.getScan(id!), locale) ?? null
+        : (await api.fetchMatch(id!)) ?? null,
     enabled: !!id,
   });
 
