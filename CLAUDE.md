@@ -44,7 +44,7 @@ npm run lint               # Lint
 - **Password hashing:** bcrypt (10 rounds)
 - **Email:** Nodemailer via `MailService` for password recovery
 
-### Mobile (Expo 55 + React Native 0.83)
+### Mobile (Expo 58 + React Native 0.88)
 - **Routing:** Expo Router file-based routing in `mobile/app/`. Groups: `(auth)` for login/signup, `(tabs)` for main app
 - **State:** Zustand stores in `mobile/src/store/` — `auth.ts` (persisted to AsyncStorage), `dogs.ts`, `preferences.ts`
 - **Data fetching:** React Query (`@tanstack/react-query`)

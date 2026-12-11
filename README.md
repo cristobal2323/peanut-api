@@ -96,7 +96,7 @@ Configura `EXPO_PUBLIC_API_URL` apuntando a tu backend (en desarrollo, `http://l
 
 - **Backend:** NestJS 11, Prisma 7, PostgreSQL + pgvector, JWT, Nodemailer
 - **ML:** PyTorch (ResNet18 + ArcFace), FastAPI, MLflow
-- **Mobile:** Expo 55, React Native 0.83, React Query, Zustand, React Native Paper
+- **Mobile:** Expo 58, React Native 0.88, React Query, Zustand, React Native Paper
 
 ## Autenticacion
 

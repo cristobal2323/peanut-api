@@ -198,7 +198,7 @@ export function LocationSearchField({
                         : emptyLabel}
                     </Text>
                   </View>
-                ) : null
+                ) : undefined
               }
               renderItem={({ item }) => (
                 <Pressable
