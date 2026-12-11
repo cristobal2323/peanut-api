@@ -180,6 +180,7 @@ model Dog {
   breed              Breed?              @relation(fields: [breedId], references: [id])
   color              Color?              @relation(fields: [colorId], references: [id])
   noseEmbedding      NoseEmbedding?
+  nosePrints         NosePrint[]
   appearanceEmbedding AppearanceEmbedding?
   lostReports        LostReport[]
   sightings          Sighting[]
@@ -195,6 +196,21 @@ model NoseEmbedding {
   createdAt    DateTime @default(now())
 
   dog Dog @relation(fields: [dogId], references: [id])
+}
+
+// Huellas de trufa generadas por TrufaNet (varias por perro). La búsqueda usa pgvector.
+model NosePrint {
+  id           String   @id @default(uuid())
+  dogId        String
+  imageUrl     String
+  embedding    Unsupported("vector(512)")
+  modelVersion String
+  createdAt    DateTime @default(now())
+
+  dog Dog @relation(fields: [dogId], references: [id], onDelete: Cascade)
+
+  @@index([dogId])
+  @@index([modelVersion])
 }
 
 model AppearanceEmbedding {

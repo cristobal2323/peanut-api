@@ -17,6 +17,8 @@ const messages: Record<Lang, Record<MessageKey, string>> = {
     LOST_REPORT_NOT_ACTIVE: "Lost report is not active",
     BREED_NOT_FOUND: "Breed not found",
     COLOR_NOT_FOUND: "Color not found",
+    BIOMETRICS_UNAVAILABLE: "The nose recognition service is unavailable. Try again later.",
+    INVALID_SCAN_IMAGE: "The scan image could not be processed",
     NOTIF_NEW_SIGHTING_TITLE: "New sighting near your dog",
     NOTIF_NEW_SIGHTING_BODY: "Someone reported a sighting that may be related to your lost report.",
     NOTIF_LOST_REPORT_RESOLVED_TITLE: "Lost report resolved",
@@ -39,6 +41,8 @@ const messages: Record<Lang, Record<MessageKey, string>> = {
     LOST_REPORT_NOT_ACTIVE: "El reporte no está activo",
     BREED_NOT_FOUND: "Raza no encontrada",
     COLOR_NOT_FOUND: "Color no encontrado",
+    BIOMETRICS_UNAVAILABLE: "El servicio de reconocimiento de trufas no está disponible. Intenta más tarde.",
+    INVALID_SCAN_IMAGE: "No se pudo procesar la imagen del escaneo",
     NOTIF_NEW_SIGHTING_TITLE: "Nuevo avistamiento cerca de tu perro",
     NOTIF_NEW_SIGHTING_BODY: "Alguien reportó un avistamiento que puede estar relacionado con tu reporte.",
     NOTIF_LOST_REPORT_RESOLVED_TITLE: "Reporte de pérdida resuelto",
@@ -63,6 +67,8 @@ export type MessageKey =
   | "LOST_REPORT_NOT_ACTIVE"
   | "BREED_NOT_FOUND"
   | "COLOR_NOT_FOUND"
+  | "BIOMETRICS_UNAVAILABLE"
+  | "INVALID_SCAN_IMAGE"
   | "NOTIF_NEW_SIGHTING_TITLE"
   | "NOTIF_NEW_SIGHTING_BODY"
   | "NOTIF_LOST_REPORT_RESOLVED_TITLE"

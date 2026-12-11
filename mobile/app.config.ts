@@ -84,6 +84,7 @@ export default ({ config }: ConfigContext): ExpoConfig =>
       ],
       "./plugins/withCleartextTraffic",
       "./plugins/withPodfileProperties",
+      "./plugins/withMinPodDeploymentTarget",
       "@react-native-community/datetimepicker",
     ],
 

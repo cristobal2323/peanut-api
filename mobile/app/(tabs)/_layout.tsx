@@ -1,3 +1,4 @@
+import type { ColorValue } from "react-native";
 import React from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { Tabs, Link, useNavigation } from "expo-router";
@@ -23,12 +24,12 @@ const TabIcon = ({
   color,
 }: {
   name: string;
-  color: string;
+  color: ColorValue;
   size: number;
   focused: boolean;
 }) => (
   <View style={styles.iconContainer}>
-    <MaterialCommunityIcons name={name as any} size={24} color={color} />
+    <MaterialCommunityIcons name={name as any} size={24} color={color as string} />
   </View>
 );
 

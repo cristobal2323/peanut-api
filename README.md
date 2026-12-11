@@ -7,7 +7,8 @@ Plataforma de identificacion y busqueda de perros perdidos. Monorepo con backend
 ```
 peanut/
 ├── backend/    # API REST (NestJS + Prisma + PostgreSQL)
-└── mobile/     # App movil (Expo + React Native)
+├── mobile/     # App movil (Expo + React Native)
+└── ml/         # TrufaNet: modelo biometrico de trufas (PyTorch). Ver ml/README.md
 ```
 
 ## Requisitos
@@ -58,7 +59,7 @@ Levanta el servidor de desarrollo:
 npm run start:dev
 ```
 
-La API responde en `http://localhost:3000`.
+La API responde en `http://localhost:3001`. Para el reconocimiento de trufas debe estar corriendo TrufaNet (ver `ml/README.md`); las variables estan en `backend/.env.example`.
 
 ### Mobile
 
@@ -68,7 +69,7 @@ npm install
 npm start
 ```
 
-Configura `EXPO_PUBLIC_API_URL` apuntando a tu backend (por defecto `http://localhost:3000`).
+Configura `EXPO_PUBLIC_API_URL` apuntando a tu backend (en desarrollo, `http://localhost:3001`).
 
 ## Scripts disponibles
 
@@ -93,8 +94,9 @@ Configura `EXPO_PUBLIC_API_URL` apuntando a tu backend (por defecto `http://loca
 
 ## Stack
 
-- **Backend:** NestJS 11, Prisma 7, PostgreSQL, JWT, Nodemailer
-- **Mobile:** Expo 51, React Native 0.74, React Query, Zustand, React Native Paper
+- **Backend:** NestJS 11, Prisma 7, PostgreSQL + pgvector, JWT, Nodemailer
+- **ML:** PyTorch (ResNet18 + ArcFace), FastAPI, MLflow
+- **Mobile:** Expo 58, React Native 0.88, React Query, Zustand, React Native Paper
 
 ## Autenticacion
 
