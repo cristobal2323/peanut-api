@@ -39,3 +39,8 @@ ml/weights/
 ml/mlruns/
 ml/mlflow.db
 __pycache__/
+
+# Local tooling
+.claude/launch.json
+mobile/.superdesign/
+supabase/.temp/linked-project.json
