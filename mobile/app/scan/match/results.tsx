@@ -1,25 +1,37 @@
 import React, { useEffect, useState } from "react";
 import {
-  ScrollView,
-  View,
-  StyleSheet,
+  ActivityIndicator,
   Image,
   Pressable,
-  ActivityIndicator,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
-import { Text } from "react-native-paper";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { ScreenHeader } from "../../../src/components/ScreenHeader";
-import { ConfidenceBar } from "../../../src/components/ConfidenceBar";
-import { InfoTip } from "../../../src/components/InfoTip";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, {
+  FadeInDown,
+  useReducedMotion,
+} from "react-native-reanimated";
 import { api } from "../../../src/api/mockApi";
 import { AppearanceCandidate } from "../../../src/types";
-import { colors, fonts, spacing, radii } from "../../../src/theme";
+import { fonts, useAppTheme } from "../../../src/theme";
+import { haptics } from "../../../src/lib/haptics";
+import {
+  Button,
+  Mono,
+  NosePrint,
+  TopBar,
+  seedFromId,
+} from "../../../src/components/passport";
 
 export default function AppearanceResultsScreen() {
   const { imageUri } = useLocalSearchParams<{ imageUri: string }>();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { c } = useAppTheme();
+  const reduced = useReducedMotion();
 
   const [loading, setLoading] = useState(true);
   const [candidates, setCandidates] = useState<AppearanceCandidate[]>([]);
@@ -32,253 +44,291 @@ export default function AppearanceResultsScreen() {
     });
   }, [imageUri]);
 
+  const tone = (value: number) =>
+    value >= 80 ? c.safe : value >= 60 ? c.trufaDeep : c.lost;
+  const enter = (i: number) =>
+    reduced
+      ? undefined
+      : FadeInDown.delay(80 + i * 70)
+          .springify()
+          .damping(20)
+          .stiffness(170);
+
   return (
-    <View style={styles.screen}>
-      <ScreenHeader title="Resultados" />
+    <View style={[styles.screen, { backgroundColor: c.paper }]}>
+      <TopBar title="Resultados" onBack={() => router.back()} />
 
       {loading ? (
         <View style={styles.loadingWrap}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.loadingText}>Buscando coincidencias...</Text>
+          <ActivityIndicator size="large" color={c.trufa} />
+          <Text style={[styles.loadingText, { color: c.inkMuted }]}>
+            Buscando coincidencias...
+          </Text>
         </View>
       ) : (
-        <ScrollView
-          contentContainerStyle={styles.content}
+        <Animated.ScrollView
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: insets.bottom + 32 },
+          ]}
           showsVerticalScrollIndicator={false}
         >
           {/* Uploaded image preview */}
           {imageUri && (
             <View style={styles.previewRow}>
-              <Image source={{ uri: imageUri }} style={styles.previewImage} />
-              <Text style={styles.previewLabel}>Imagen analizada</Text>
+              <Image
+                source={{ uri: imageUri }}
+                style={[styles.previewImage, { backgroundColor: c.paperSunk }]}
+              />
+              <Mono color={c.inkFaint}>IMAGEN ANALIZADA</Mono>
             </View>
           )}
 
           {candidates.length > 0 ? (
             <>
-              <Text style={styles.resultsTitle}>
+              <Text
+                accessibilityRole="header"
+                style={[styles.title, { color: c.ink }]}
+              >
                 Encontramos {candidates.length} posible
-                {candidates.length > 1 ? "s" : ""} coincidencia
-                {candidates.length > 1 ? "s" : ""}
+                {candidates.length > 1 ? "s" : ""}{" "}
+                <Text style={styles.titleItalic}>
+                  coincidencia
+                  {candidates.length > 1 ? "s" : ""}
+                </Text>
               </Text>
 
-              {candidates.map((c) => (
-                <Pressable
-                  key={c.matchId}
-                  style={styles.candidateCard}
-                  onPress={() =>
-                    router.push({
-                      pathname: "/scan/match/[id]",
-                      params: { id: c.matchId },
-                    })
-                  }
-                >
-                  <View style={styles.candidateRow}>
-                    {c.dog.photo ? (
-                      <Image
-                        source={{ uri: c.dog.photo }}
-                        style={styles.candidatePhoto}
-                      />
-                    ) : (
-                      <View
-                        style={[styles.candidatePhoto, styles.photoPlaceholder]}
+              <View style={[styles.list, { borderColor: c.rule }]}>
+                {candidates.map((candidate, index) => {
+                  const color = tone(candidate.confidence);
+                  return (
+                    <Animated.View
+                      key={candidate.matchId}
+                      entering={enter(index)}
+                    >
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${candidate.dog.name}. ${candidate.dog.breed}. Confianza ${candidate.confidence}%`}
+                        style={({ pressed }) => [
+                          styles.row,
+                          { borderColor: c.rule, opacity: pressed ? 0.6 : 1 },
+                        ]}
+                        onPress={() => {
+                          haptics.tap();
+                          router.push({
+                            pathname: "/scan/match/[id]",
+                            params: { id: candidate.matchId },
+                          });
+                        }}
                       >
-                        <MaterialCommunityIcons
-                          name="dog"
-                          size={28}
-                          color={colors.textMuted}
-                        />
-                      </View>
-                    )}
-                    <View style={styles.candidateInfo}>
-                      <Text style={styles.candidateName}>{c.dog.name}</Text>
-                      <Text style={styles.candidateBreed}>{c.dog.breed}</Text>
-                    </View>
-                    <MaterialCommunityIcons
-                      name="chevron-right"
-                      size={22}
-                      color={colors.textMuted}
-                    />
-                  </View>
-                  <ConfidenceBar value={c.confidence} height={10} />
-                </Pressable>
-              ))}
+                        <View style={styles.rowTop}>
+                          {candidate.dog.photo ? (
+                            <Image
+                              source={{ uri: candidate.dog.photo }}
+                              style={[
+                                styles.photo,
+                                { backgroundColor: c.paperSunk },
+                              ]}
+                            />
+                          ) : (
+                            <View
+                              style={[
+                                styles.photo,
+                                styles.photoPlaceholder,
+                                { backgroundColor: c.paperSunk },
+                              ]}
+                            >
+                              <NosePrint
+                                seed={seedFromId(candidate.dog.id)}
+                                size={52}
+                                color={c.inkFaint}
+                                draw={false}
+                              />
+                            </View>
+                          )}
+                          <View style={styles.rowInfo}>
+                            <Mono color={c.inkFaint}>
+                              {String(index + 1).padStart(2, "0")}
+                            </Mono>
+                            <Text
+                              style={[styles.rowName, { color: c.ink }]}
+                              numberOfLines={1}
+                            >
+                              {candidate.dog.name}
+                            </Text>
+                            <Text
+                              style={[styles.rowBreed, { color: c.inkMuted }]}
+                              numberOfLines={1}
+                            >
+                              {candidate.dog.breed}
+                            </Text>
+                          </View>
+                          <MaterialCommunityIcons
+                            name="arrow-right"
+                            size={20}
+                            color={c.inkFaint}
+                          />
+                        </View>
 
-              <InfoTip
-                tone="orange"
-                emoji="💡"
-                title="Mayor precisión"
-                body="Para una identificación más precisa, intenta escanear la trufa del perro."
-              />
+                        <View style={styles.scoreRow}>
+                          <Mono color={c.inkFaint}>CONFIANZA</Mono>
+                          <Text style={[styles.scoreValue, { color }]}>
+                            {candidate.confidence}%
+                          </Text>
+                        </View>
+                        <View
+                          style={[styles.track, { backgroundColor: c.rule }]}
+                        >
+                          <View
+                            style={[
+                              styles.trackFill,
+                              {
+                                width: `${Math.max(0, Math.min(100, candidate.confidence))}%`,
+                                backgroundColor: color,
+                              },
+                            ]}
+                          />
+                        </View>
+                      </Pressable>
+                    </Animated.View>
+                  );
+                })}
+              </View>
+
+              <View style={styles.tip}>
+                <MaterialCommunityIcons
+                  name="lightbulb-on-outline"
+                  size={22}
+                  color={c.trufaDeep}
+                />
+                <View style={styles.tipText}>
+                  <Text style={[styles.tipTitle, { color: c.ink }]}>
+                    Mayor precisión
+                  </Text>
+                  <Text style={[styles.tipBody, { color: c.inkMuted }]}>
+                    Para una identificación más precisa, intenta escanear la
+                    trufa del perro.
+                  </Text>
+                </View>
+              </View>
             </>
           ) : (
             <View style={styles.emptyState}>
-              <View style={styles.emptyIcon}>
-                <MaterialCommunityIcons
-                  name="dog"
-                  size={48}
-                  color={colors.textMuted}
-                />
-              </View>
-              <Text style={styles.emptyTitle}>
+              <NosePrint seed={7} size={96} color={c.inkFaint} />
+              <Text
+                accessibilityRole="header"
+                style={[styles.emptyTitle, { color: c.ink }]}
+              >
                 No encontramos coincidencias
               </Text>
-              <Text style={styles.emptyBody}>
+              <Text style={[styles.emptyBody, { color: c.inkMuted }]}>
                 Intenta escanear la trufa del perro para mayor precisión
               </Text>
 
-              <Pressable
-                style={styles.btnPrimary}
+              <Button
+                label="Intentar con escaneo de trufa"
+                style={styles.emptyButton}
                 onPress={() => router.replace("/scan/identify")}
-              >
-                <Text style={styles.btnPrimaryText}>
-                  Intentar con escaneo de trufa
-                </Text>
-              </Pressable>
+              />
               <Pressable
-                style={styles.btnGhost}
+                accessibilityRole="button"
+                hitSlop={10}
+                style={({ pressed }) => [
+                  styles.ghost,
+                  { opacity: pressed ? 0.6 : 1 },
+                ]}
                 onPress={() => router.replace("/(tabs)")}
               >
-                <Text style={styles.btnGhostText}>Volver al inicio</Text>
+                <Text style={[styles.ghostText, { color: c.inkMuted }]}>
+                  Volver al inicio
+                </Text>
               </Pressable>
             </View>
           )}
-        </ScrollView>
+        </Animated.ScrollView>
       )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1 },
   loadingWrap: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: spacing.md,
+    gap: 14,
   },
-  loadingText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 15,
-    color: colors.textMuted,
-  },
-  content: {
-    padding: spacing.lg,
-    paddingBottom: spacing.xxl,
-    gap: spacing.md,
-  },
+  loadingText: { fontFamily: fonts.bodyMedium, fontSize: 15 },
+  content: { paddingHorizontal: 20, paddingTop: 8 },
 
   // Preview
   previewRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.md,
+    gap: 12,
+    marginBottom: 20,
   },
-  previewImage: {
-    width: 56,
-    height: 56,
-    borderRadius: radii.sm,
-    backgroundColor: colors.surfaceContainer,
-  },
-  previewLabel: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textMuted,
-  },
+  previewImage: { width: 56, height: 56, borderRadius: 14 },
 
   // Results
-  resultsTitle: {
-    fontFamily: fonts.headingMedium,
-    fontSize: 16,
-    color: colors.onSurface,
+  title: {
+    fontFamily: fonts.displayMedium,
+    fontSize: 34,
+    lineHeight: 38,
   },
-
-  // Candidate card
-  candidateCard: {
-    backgroundColor: colors.surfaceContainerLowest,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    gap: spacing.md,
-    shadowColor: "#000",
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 1,
-  },
-  candidateRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-  },
-  candidatePhoto: {
-    width: 56,
-    height: 56,
-    borderRadius: radii.sm,
-    backgroundColor: colors.surfaceContainer,
-  },
+  titleItalic: { fontFamily: fonts.displayItalic },
+  list: { marginTop: 24, borderBottomWidth: 1 },
+  row: { paddingVertical: 18, borderTopWidth: 1 },
+  rowTop: { flexDirection: "row", alignItems: "center", gap: 14 },
+  photo: { width: 64, height: 64, borderRadius: 18 },
   photoPlaceholder: { alignItems: "center", justifyContent: "center" },
-  candidateInfo: { flex: 1 },
-  candidateName: {
-    fontFamily: fonts.headingMedium,
-    fontSize: 16,
-    color: colors.onSurface,
+  rowInfo: { flex: 1 },
+  rowName: { fontFamily: fonts.heading, fontSize: 18, marginTop: 3 },
+  rowBreed: { fontFamily: fonts.body, fontSize: 14, marginTop: 1 },
+  scoreRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "baseline",
+    marginTop: 14,
   },
-  candidateBreed: {
+  scoreValue: { fontFamily: fonts.monoMedium, fontSize: 14 },
+  track: { height: 4, borderRadius: 2, marginTop: 8, overflow: "hidden" },
+  trackFill: { height: 4, borderRadius: 2 },
+
+  // Tip
+  tip: { flexDirection: "row", gap: 14, paddingVertical: 20 },
+  tipText: { flex: 1 },
+  tipTitle: { fontFamily: fonts.bodySemiBold, fontSize: 15 },
+  tipBody: {
     fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textMuted,
+    fontSize: 14,
+    lineHeight: 20,
     marginTop: 2,
   },
 
   // Empty state
-  emptyState: {
-    alignItems: "center",
-    paddingVertical: spacing.xxl,
-    gap: spacing.sm,
-  },
-  emptyIcon: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: colors.surfaceContainer,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: spacing.md,
-  },
+  emptyState: { alignItems: "center", paddingVertical: 40 },
   emptyTitle: {
-    fontFamily: fonts.heading,
-    fontSize: 18,
-    color: colors.onSurface,
+    fontFamily: fonts.displayMedium,
+    fontSize: 28,
+    lineHeight: 33,
     textAlign: "center",
+    marginTop: 20,
   },
   emptyBody: {
     fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.textMuted,
+    fontSize: 16,
+    lineHeight: 23,
     textAlign: "center",
-    lineHeight: 20,
-    marginBottom: spacing.md,
+    marginTop: 8,
   },
-  btnPrimary: {
-    backgroundColor: colors.primary,
-    paddingVertical: 14,
-    paddingHorizontal: spacing.xl,
-    borderRadius: radii.md,
-    alignItems: "center",
-    width: "100%",
+  emptyButton: { alignSelf: "stretch", marginTop: 28 },
+  ghost: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 12,
+    marginTop: 8,
   },
-  btnPrimaryText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: "#ffffff",
-  },
-  btnGhost: {
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  btnGhostText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.textMuted,
-  },
+  ghostText: { fontFamily: fonts.bodySemiBold, fontSize: 14 },
 });

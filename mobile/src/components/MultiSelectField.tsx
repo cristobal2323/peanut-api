@@ -12,7 +12,7 @@ import {
 import { Text } from "react-native-paper";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, fonts, spacing, radii } from "../theme";
+import { fonts, spacing, radii, useAppTheme, type Palette } from "../theme";
 import type { SelectOption } from "./SearchableSelect";
 
 type Props = {
@@ -44,6 +44,8 @@ export function MultiSelectField({
   clearLabel = "Limpiar",
   renderOptionLeading,
 }: Props) {
+  const { c } = useAppTheme();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState<string[]>(values);
@@ -69,7 +71,7 @@ export function MultiSelectField({
 
   const toggle = (id: string) => {
     setDraft((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
   };
 
@@ -111,7 +113,7 @@ export function MultiSelectField({
         <MaterialCommunityIcons
           name="chevron-down"
           size={22}
-          color={colors.textMuted}
+          color={c.inkMuted}
         />
       </Pressable>
 
@@ -136,11 +138,7 @@ export function MultiSelectField({
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>{label ?? placeholder}</Text>
               <Pressable onPress={cancel} hitSlop={8}>
-                <MaterialCommunityIcons
-                  name="close"
-                  size={22}
-                  color={colors.onSurface}
-                />
+                <MaterialCommunityIcons name="close" size={22} color={c.ink} />
               </Pressable>
             </View>
 
@@ -148,13 +146,13 @@ export function MultiSelectField({
               <MaterialCommunityIcons
                 name="magnify"
                 size={20}
-                color={colors.textMuted}
+                color={c.inkMuted}
               />
               <TextInput
                 value={query}
                 onChangeText={setQuery}
                 placeholder={searchPlaceholder}
-                placeholderTextColor={colors.textMuted}
+                placeholderTextColor={c.inkMuted}
                 style={styles.searchInput}
                 autoFocus
               />
@@ -191,7 +189,7 @@ export function MultiSelectField({
                         <MaterialCommunityIcons
                           name="check"
                           size={14}
-                          color="#ffffff"
+                          color={c.onTrufa}
                         />
                       )}
                     </View>
@@ -234,192 +232,195 @@ export function MultiSelectField({
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: { gap: spacing.xs + 2 },
-  label: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.onSurface,
-  },
-  trigger: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    height: 50,
-    paddingHorizontal: spacing.md,
-    backgroundColor: colors.surfaceContainerLow,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: "transparent",
-  },
-  triggerError: { borderColor: colors.error },
-  triggerText: {
-    flex: 1,
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.onSurface,
-  },
-  triggerPlaceholder: { color: colors.textMuted },
-  count: {
-    minWidth: 22,
-    height: 22,
-    paddingHorizontal: 6,
-    borderRadius: 11,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  countText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 11,
-    color: "#fff",
-  },
-  errorText: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.error,
-  },
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.45)",
-    justifyContent: "flex-end",
-  },
-  sheet: {
-    backgroundColor: "#fff",
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
-    maxHeight: "85%",
-    paddingTop: spacing.sm,
-  },
-  grabber: {
-    alignSelf: "center",
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.outlineVariant,
-    marginBottom: spacing.sm,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.outlineVariant,
-  },
-  modalTitle: {
-    fontFamily: fonts.heading,
-    fontSize: 16,
-    color: colors.onSurface,
-  },
-  searchBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    marginHorizontal: spacing.lg,
-    marginTop: spacing.md,
-    paddingHorizontal: spacing.md,
-    height: 44,
-    backgroundColor: colors.surfaceContainerLow,
-    borderRadius: radii.md,
-  },
-  searchInput: {
-    flex: 1,
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.onSurface,
-    paddingVertical: 0,
-  },
-  listContent: {
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.sm,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm + 2,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-    borderRadius: radii.md,
-  },
-  rowSelected: {
-    backgroundColor: colors.primaryContainer,
-  },
-  rowPressed: {
-    backgroundColor: colors.surfaceContainerLow,
-  },
-  checkbox: {
-    width: 20,
-    height: 20,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: colors.outline,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#fff",
-  },
-  checkboxChecked: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  rowLabel: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 15,
-    color: colors.onSurface,
-  },
-  rowLabelSelected: {
-    color: colors.onPrimaryContainer,
-    fontFamily: fonts.bodySemiBold,
-  },
-  rowHint: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  emptyWrap: {
-    paddingVertical: spacing.xl,
-    alignItems: "center",
-  },
-  emptyText: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.textMuted,
-  },
-  footer: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.outlineVariant,
-  },
-  clearBtn: {
-    flex: 1,
-    paddingVertical: 14,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.outlineVariant,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  clearText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.onSurface,
-  },
-  doneBtn: {
-    flex: 2,
-    paddingVertical: 14,
-    borderRadius: radii.md,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  doneText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: "#fff",
-  },
-});
+const makeStyles = (c: Palette) =>
+  StyleSheet.create({
+    wrap: { gap: spacing.xs + 2 },
+    label: {
+      fontFamily: fonts.mono,
+      fontSize: 10,
+      letterSpacing: 1.4,
+      textTransform: "uppercase",
+      color: c.inkMuted,
+    },
+    trigger: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      height: 56,
+      paddingHorizontal: spacing.md,
+      backgroundColor: c.paperRaised,
+      borderRadius: 16,
+      borderWidth: 1.5,
+      borderColor: c.rule,
+    },
+    triggerError: { borderColor: c.lost },
+    triggerText: {
+      flex: 1,
+      fontFamily: fonts.body,
+      fontSize: 15,
+      color: c.ink,
+    },
+    triggerPlaceholder: { color: c.inkMuted },
+    count: {
+      minWidth: 22,
+      height: 22,
+      paddingHorizontal: 6,
+      borderRadius: 11,
+      backgroundColor: c.trufa,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    countText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 11,
+      color: c.onTrufa,
+    },
+    errorText: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: c.lost,
+    },
+    backdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.45)",
+      justifyContent: "flex-end",
+    },
+    sheet: {
+      backgroundColor: c.paper,
+      borderTopLeftRadius: radii.xl,
+      borderTopRightRadius: radii.xl,
+      maxHeight: "85%",
+      paddingTop: spacing.sm,
+    },
+    grabber: {
+      alignSelf: "center",
+      width: 40,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: c.rule,
+      marginBottom: spacing.sm,
+    },
+    modalHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.md,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.rule,
+    },
+    modalTitle: {
+      fontFamily: fonts.heading,
+      fontSize: 16,
+      color: c.ink,
+    },
+    searchBox: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      marginHorizontal: spacing.lg,
+      marginTop: spacing.md,
+      paddingHorizontal: spacing.md,
+      height: 44,
+      backgroundColor: c.paperSunk,
+      borderRadius: radii.md,
+    },
+    searchInput: {
+      flex: 1,
+      fontFamily: fonts.body,
+      fontSize: 15,
+      color: c.ink,
+      paddingVertical: 0,
+    },
+    listContent: {
+      paddingVertical: spacing.sm,
+      paddingHorizontal: spacing.sm,
+    },
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm + 2,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.md,
+      borderRadius: radii.md,
+    },
+    rowSelected: {
+      backgroundColor: c.trufaSoft,
+    },
+    rowPressed: {
+      backgroundColor: c.paperSunk,
+    },
+    checkbox: {
+      width: 20,
+      height: 20,
+      borderRadius: 6,
+      borderWidth: 1.5,
+      borderColor: c.rule,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: c.paperRaised,
+    },
+    checkboxChecked: {
+      backgroundColor: c.trufa,
+      borderColor: c.trufa,
+    },
+    rowLabel: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 15,
+      color: c.ink,
+    },
+    rowLabelSelected: {
+      color: c.ink,
+      fontFamily: fonts.bodySemiBold,
+    },
+    rowHint: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: c.inkMuted,
+      marginTop: 2,
+    },
+    emptyWrap: {
+      paddingVertical: spacing.xl,
+      alignItems: "center",
+    },
+    emptyText: {
+      fontFamily: fonts.body,
+      fontSize: 14,
+      color: c.inkMuted,
+    },
+    footer: {
+      flexDirection: "row",
+      gap: spacing.sm,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.md,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.rule,
+    },
+    clearBtn: {
+      flex: 1,
+      paddingVertical: 14,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: c.rule,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    clearText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+      color: c.ink,
+    },
+    doneBtn: {
+      flex: 2,
+      paddingVertical: 14,
+      borderRadius: radii.md,
+      backgroundColor: c.trufa,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    doneText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+      color: c.onTrufa,
+    },
+  });

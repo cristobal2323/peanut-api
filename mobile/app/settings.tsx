@@ -35,6 +35,7 @@ export default function SettingsScreen() {
   const qc = useQueryClient();
   const notifications = usePreferencesStore((s) => s.notifications);
   const setNotificationPref = usePreferencesStore((s) => s.setNotificationPref);
+  const setThemeMode = usePreferencesStore((s) => s.setThemeMode);
   const logout = useAuthStore((s) => s.logout);
 
   const settingsKeyMap: Partial<Record<keyof NotificationPrefs, string>> = {
@@ -125,7 +126,7 @@ export default function SettingsScreen() {
     );
   };
 
-  const { c } = useAppTheme();
+  const { c, mode } = useAppTheme();
   const insets = useSafeAreaInsets();
   const soon = () =>
     Alert.alert("Próximamente", "Esta sección está en desarrollo.");
@@ -193,6 +194,18 @@ export default function SettingsScreen() {
             sublabel="Newsletter semanal"
             value={notifications.emailDigest}
             onChange={(v) => handleNotifPref("emailDigest", v)}
+            last
+          />
+        </Section>
+
+        <Section label="Apariencia">
+          <Row
+            icon="theme-light-dark"
+            label="Tema"
+            sublabel="Toca para cambiar entre claro y oscuro"
+            value={mode === "dark" ? "Oscuro" : "Claro"}
+            hideArrow
+            onPress={() => setThemeMode(mode === "dark" ? "light" : "dark")}
             last
           />
         </Section>

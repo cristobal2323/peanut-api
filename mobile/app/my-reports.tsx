@@ -1,19 +1,24 @@
 import React, { useMemo, useState } from "react";
 import {
-  View,
-  StyleSheet,
-  FlatList,
-  Pressable,
   ActivityIndicator,
   Alert,
+  FlatList,
   Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
-import { Text } from "react-native-paper";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { ScreenHeader } from "../src/components/ScreenHeader";
-import { EmptyState } from "../src/components/EmptyState";
-import { colors, fonts, spacing, radii } from "../src/theme";
+import Animated, {
+  FadeInDown,
+  useReducedMotion,
+} from "react-native-reanimated";
+import { fonts, useAppTheme, type Palette } from "../src/theme";
 import {
   lostReportsApi,
   LostReportApi,
@@ -25,8 +30,18 @@ import {
   SightingStatusApi,
 } from "../src/api/sightings";
 import { queryKeys } from "../src/lib/queryClient";
-import { useAuthStore } from "../src/store/auth";
 import { usePreferencesStore } from "../src/store/preferences";
+import { haptics } from "../src/lib/haptics";
+import {
+  Chip,
+  EmptyNote,
+  Mono,
+  NosePrint,
+  Stamp,
+  TopBar,
+  seedFromId,
+  type IconName,
+} from "../src/components/passport";
 
 type Tab = "all" | "lost" | "sightings";
 
@@ -46,7 +61,8 @@ type UnifiedReport = {
   location: string;
   status: string;
   statusLabel: string;
-  statusColor: string;
+  /** Palette key, resolved with the active theme when rendering. */
+  statusTone: keyof Palette;
   createdAt: string;
   canMarkFound: boolean;
   canClose: boolean;
@@ -57,13 +73,16 @@ function mapLostReport(r: LostReportApi, locale: string): UnifiedReport {
   const dog = r.dog;
   const breedName =
     locale === "es"
-      ? (dog?.breed as any)?.nameEs ?? (dog?.breed as any)?.name
+      ? ((dog?.breed as any)?.nameEs ?? (dog?.breed as any)?.name)
       : (dog?.breed as any)?.name;
   const loc = r.lastSeenLocation;
-  const statusMap: Record<LostReportStatusApi, { label: string; color: string }> = {
-    ACTIVE: { label: "Perdido", color: colors.error },
-    RESOLVED: { label: "Encontrado", color: colors.secondary },
-    CANCELLED: { label: "Cancelado", color: colors.textMuted },
+  const statusMap: Record<
+    LostReportStatusApi,
+    { label: string; tone: keyof Palette }
+  > = {
+    ACTIVE: { label: "Perdido", tone: "lost" },
+    RESOLVED: { label: "Encontrado", tone: "found" },
+    CANCELLED: { label: "Cancelado", tone: "inkMuted" },
   };
   const st = statusMap[r.status];
   return {
@@ -76,7 +95,7 @@ function mapLostReport(r: LostReportApi, locale: string): UnifiedReport {
       (loc ? `${loc.latitude.toFixed(3)}, ${loc.longitude.toFixed(3)}` : ""),
     status: r.status,
     statusLabel: st.label,
-    statusColor: st.color,
+    statusTone: st.tone,
     createdAt: r.createdAt,
     canMarkFound: r.status === "ACTIVE",
     canClose: false,
@@ -88,10 +107,13 @@ function mapSighting(s: SightingApi, locale: string): UnifiedReport {
   const loc = s.location;
   const dogName =
     s.dog?.name ?? (locale === "es" ? "Perro encontrado" : "Found dog");
-  const statusMap: Record<SightingStatusApi, { label: string; color: string }> = {
-    ACTIVE: { label: "Activo", color: colors.primary },
-    FOUND: { label: "Encontrado", color: colors.secondary },
-    CLOSED: { label: "Cerrado", color: colors.textMuted },
+  const statusMap: Record<
+    SightingStatusApi,
+    { label: string; tone: keyof Palette }
+  > = {
+    ACTIVE: { label: "Activo", tone: "trufaDeep" },
+    FOUND: { label: "Encontrado", tone: "found" },
+    CLOSED: { label: "Cerrado", tone: "inkMuted" },
   };
   const st = statusMap[s.status];
   return {
@@ -104,7 +126,7 @@ function mapSighting(s: SightingApi, locale: string): UnifiedReport {
       (loc ? `${loc.latitude.toFixed(3)}, ${loc.longitude.toFixed(3)}` : ""),
     status: s.status,
     statusLabel: st.label,
-    statusColor: st.color,
+    statusTone: st.tone,
     createdAt: s.createdAt,
     canMarkFound: s.status === "ACTIVE",
     canClose: s.status === "ACTIVE",
@@ -126,6 +148,10 @@ function timeAgo(dateStr: string): string {
 
 export default function MyReportsScreen() {
   const qc = useQueryClient();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { c } = useAppTheme();
+  const reduced = useReducedMotion();
   const locale = usePreferencesStore((s) => s.locale);
   const [tab, setTab] = useState<Tab>("all");
 
@@ -165,17 +191,17 @@ export default function MyReportsScreen() {
   const reports = useMemo(() => {
     const lr = showLR
       ? (lrData?.pages.flatMap((p) => p.items) ?? []).map((r) =>
-          mapLostReport(r, locale)
+          mapLostReport(r, locale),
         )
       : [];
     const sg = showSG
       ? (sgData?.pages.flatMap((p) => p.items) ?? []).map((s) =>
-          mapSighting(s, locale)
+          mapSighting(s, locale),
         )
       : [];
     return [...lr, ...sg].sort(
       (a, b) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
   }, [lrData, sgData, locale, showLR, showSG]);
 
@@ -240,44 +266,57 @@ export default function MyReportsScreen() {
             }
           },
         },
-      ]
+      ],
     );
   };
 
-  return (
-    <View style={styles.screen}>
-      <ScreenHeader title="Mis reportes" />
+  const back = () => {
+    if (router.canGoBack()) router.back();
+  };
 
-      <View style={styles.tabsRow}>
-        {TABS.map((t) => {
-          const active = tab === t.value;
-          return (
-            <Pressable
-              key={t.value}
-              style={[styles.tab, active && styles.tabActive]}
-              onPress={() => setTab(t.value)}
-            >
-              <Text style={[styles.tabText, active && styles.tabTextActive]}>
-                {t.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+  return (
+    <View style={[styles.screen, { backgroundColor: c.paper }]}>
+      <TopBar onBack={back} />
+
+      <View style={styles.header}>
+        <Text
+          accessibilityRole="header"
+          style={[styles.title, { color: c.ink }]}
+        >
+          Mis <Text style={styles.titleItalic}>reportes</Text>
+        </Text>
       </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.tabsScroll}
+        contentContainerStyle={styles.tabsRow}
+      >
+        {TABS.map((t) => (
+          <Chip
+            key={t.value}
+            label={t.label}
+            active={tab === t.value}
+            onPress={() => setTab(t.value)}
+          />
+        ))}
+      </ScrollView>
 
       <FlatList
         data={reports}
         keyExtractor={(r) => r.id}
         contentContainerStyle={styles.list}
+        showsVerticalScrollIndicator={false}
         onEndReached={loadMore}
         onEndReachedThreshold={0.4}
         ListEmptyComponent={
           isLoading ? (
             <View style={styles.center}>
-              <ActivityIndicator color={colors.primary} />
+              <ActivityIndicator color={c.trufa} />
             </View>
           ) : (
-            <EmptyState
+            <EmptyNote
               icon="clipboard-text-outline"
               message="No tienes reportes aún"
             />
@@ -285,239 +324,184 @@ export default function MyReportsScreen() {
         }
         ListFooterComponent={
           isFetchingMore ? (
-            <View style={styles.footer}>
-              <ActivityIndicator color={colors.primary} />
+            <View style={styles.center}>
+              <ActivityIndicator color={c.trufa} />
             </View>
           ) : (
-            <View style={{ height: spacing.xxl }} />
+            <View style={{ height: insets.bottom + 40 }} />
           )
         }
-        renderItem={({ item }) => (
-          <View style={styles.card}>
-            <View style={styles.cardRow}>
+        renderItem={({ item, index }) => (
+          <Animated.View
+            entering={
+              reduced
+                ? undefined
+                : FadeInDown.delay(Math.min(index, 6) * 50).duration(260)
+            }
+            style={[styles.row, { borderColor: c.rule }]}
+          >
+            <View style={styles.rowTop}>
               {item.photo ? (
-                <Image source={{ uri: item.photo }} style={styles.cardImg} />
+                <Image
+                  source={{ uri: item.photo }}
+                  style={[styles.photo, { backgroundColor: c.paperSunk }]}
+                />
               ) : (
-                <View style={[styles.cardImg, styles.cardImgFb]}>
-                  <MaterialCommunityIcons
-                    name={item.kind === "sighting" ? "eye" : "dog"}
-                    size={22}
-                    color={colors.outlineVariant}
-                  />
+                <View
+                  style={[
+                    styles.photo,
+                    styles.photoFallback,
+                    { backgroundColor: c.paperSunk },
+                  ]}
+                >
+                  {item.kind === "sighting" ? (
+                    <MaterialCommunityIcons
+                      name="eye-outline"
+                      size={24}
+                      color={c.inkFaint}
+                    />
+                  ) : (
+                    <NosePrint
+                      seed={seedFromId(item.rawId)}
+                      size={52}
+                      color={c.inkFaint}
+                      draw={false}
+                    />
+                  )}
                 </View>
               )}
-              <View style={styles.cardInfo}>
-                <View style={styles.cardHeader}>
-                  <Text style={styles.cardName} numberOfLines={1}>
-                    {item.name}
-                  </Text>
-                  <View
-                    style={[
-                      styles.badge,
-                      { backgroundColor: item.statusColor },
-                    ]}
-                  >
-                    <Text style={styles.badgeText}>{item.statusLabel}</Text>
-                  </View>
-                </View>
+              <View style={styles.rowInfo}>
+                <Mono color={c.inkFaint}>
+                  {timeAgo(item.createdAt).toUpperCase()}
+                </Mono>
+                <Text
+                  style={[styles.rowName, { color: c.ink }]}
+                  numberOfLines={1}
+                >
+                  {item.name}
+                </Text>
                 {item.location ? (
                   <View style={styles.metaRow}>
                     <MaterialCommunityIcons
-                      name="map-marker"
-                      size={12}
-                      color={colors.textMuted}
+                      name="map-marker-outline"
+                      size={14}
+                      color={c.inkMuted}
                     />
-                    <Text style={styles.metaText} numberOfLines={1}>
+                    <Text
+                      style={[styles.metaText, { color: c.inkMuted }]}
+                      numberOfLines={1}
+                    >
                       {item.location}
                     </Text>
                   </View>
                 ) : null}
-                <Text style={styles.dateText}>{timeAgo(item.createdAt)}</Text>
+              </View>
+              <View style={styles.stampWrap}>
+                <Stamp
+                  label={item.statusLabel}
+                  color={c[item.statusTone]}
+                  delay={0}
+                />
               </View>
             </View>
 
             {(item.canMarkFound || item.canClose) && (
               <View style={styles.actions}>
                 {item.canMarkFound && (
-                  <Pressable
-                    style={styles.foundBtn}
+                  <RowAction
+                    icon="check-circle-outline"
+                    label="Encontrado"
+                    accessibilityLabel={`Marcar ${item.name} como encontrado`}
+                    color={c.found}
                     onPress={() => handleMarkFound(item)}
-                  >
-                    <MaterialCommunityIcons
-                      name="check-circle-outline"
-                      size={16}
-                      color={colors.secondary}
-                    />
-                    <Text style={styles.foundBtnText}>Encontrado</Text>
-                  </Pressable>
+                  />
                 )}
                 {item.canClose && (
-                  <Pressable
-                    style={styles.closeBtn}
+                  <RowAction
+                    icon="close-circle-outline"
+                    label="Cerrar"
+                    accessibilityLabel={`Cerrar reporte de ${item.name}`}
+                    color={c.lost}
                     onPress={() => handleClose(item)}
-                  >
-                    <MaterialCommunityIcons
-                      name="close-circle-outline"
-                      size={16}
-                      color={colors.error}
-                    />
-                    <Text style={styles.closeBtnText}>Cerrar</Text>
-                  </Pressable>
+                  />
                 )}
               </View>
             )}
-          </View>
+          </Animated.View>
         )}
       />
     </View>
   );
 }
 
+/** Compact outlined action inside a report row (44pt tall). */
+const RowAction = ({
+  icon,
+  label,
+  accessibilityLabel,
+  color,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  accessibilityLabel: string;
+  color: string;
+  onPress: () => void;
+}) => (
+  <Pressable
+    accessibilityRole="button"
+    accessibilityLabel={accessibilityLabel}
+    onPress={() => {
+      haptics.tap();
+      onPress();
+    }}
+    style={({ pressed }) => [
+      styles.action,
+      { borderColor: color, opacity: pressed ? 0.6 : 1 },
+    ]}
+  >
+    <MaterialCommunityIcons name={icon} size={18} color={color} />
+    <Text style={[styles.actionText, { color }]}>{label}</Text>
+  </Pressable>
+);
+
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  tabsRow: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  tab: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: 8,
-    borderRadius: radii.full,
-    backgroundColor: colors.surfaceContainerLow,
-    borderWidth: 1,
-    borderColor: colors.outlineVariant,
-  },
-  tabActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  tabText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.onSurface,
-  },
-  tabTextActive: {
-    color: colors.onPrimary,
-    fontFamily: fonts.bodySemiBold,
-  },
-  list: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.lg,
-  },
-  card: {
-    backgroundColor: colors.surfaceContainerLowest,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-    shadowColor: "#000",
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 1,
-  },
-  cardRow: {
-    flexDirection: "row",
-    gap: spacing.md,
-  },
-  cardImg: {
-    width: 56,
-    height: 56,
-    borderRadius: radii.md,
-  },
-  cardImgFb: {
-    backgroundColor: colors.surfaceContainerHigh,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  cardInfo: {
-    flex: 1,
-    gap: 3,
-  },
-  cardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  cardName: {
-    flex: 1,
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.onSurface,
-  },
-  badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: radii.full,
-  },
-  badgeText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 10,
-    color: "#fff",
-  },
+  screen: { flex: 1 },
+  header: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16 },
+  title: { fontFamily: fonts.display, fontSize: 40, lineHeight: 46 },
+  titleItalic: { fontFamily: fonts.displayItalic },
+  tabsScroll: { flexGrow: 0, flexShrink: 0 },
+  tabsRow: { gap: 8, paddingHorizontal: 20, paddingBottom: 12 },
+  list: { paddingHorizontal: 20 },
+  center: { paddingVertical: 40, alignItems: "center" },
+  row: { paddingVertical: 18, borderTopWidth: 1 },
+  rowTop: { flexDirection: "row", alignItems: "center", gap: 14 },
+  photo: { width: 64, height: 64, borderRadius: 18 },
+  photoFallback: { alignItems: "center", justifyContent: "center" },
+  rowInfo: { flex: 1 },
+  rowName: { fontFamily: fonts.heading, fontSize: 18, marginTop: 4 },
   metaRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 3,
+    gap: 4,
+    marginTop: 3,
   },
-  metaText: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textMuted,
-    flex: 1,
-  },
-  dateText: {
-    fontFamily: fonts.body,
-    fontSize: 11,
-    color: colors.textMuted,
-  },
+  metaText: { flex: 1, fontFamily: fonts.body, fontSize: 14 },
+  stampWrap: { alignSelf: "flex-start", paddingTop: 2 },
   actions: {
     flexDirection: "row",
     justifyContent: "flex-end",
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-    paddingTop: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.outlineVariant,
+    gap: 8,
+    marginTop: 14,
   },
-  foundBtn: {
+  action: {
+    height: 44,
+    paddingHorizontal: 16,
+    borderRadius: 22,
+    borderWidth: 1.5,
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: radii.full,
-    backgroundColor: colors.secondaryContainer,
+    gap: 6,
   },
-  foundBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 12,
-    color: colors.secondary,
-  },
-  closeBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: radii.full,
-    backgroundColor: colors.errorContainer,
-  },
-  closeBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 12,
-    color: colors.error,
-  },
-  center: {
-    paddingVertical: spacing.xl,
-    alignItems: "center",
-  },
-  footer: {
-    paddingVertical: spacing.lg,
-    alignItems: "center",
-  },
+  actionText: { fontFamily: fonts.bodySemiBold, fontSize: 14 },
 });

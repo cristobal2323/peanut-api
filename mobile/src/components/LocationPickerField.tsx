@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useMemo } from "react";
 import {
   View,
   StyleSheet,
@@ -13,7 +13,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import MapView, { Marker, MapPressEvent, Region } from "react-native-maps";
 import * as Location from "expo-location";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, fonts, radii, spacing } from "../theme";
+import { fonts, radii, spacing, useAppTheme, type Palette } from "../theme";
 import { useTranslation } from "../i18n";
 
 export type LocationValue = {
@@ -43,7 +43,7 @@ const DEFAULT_REGION: Region = {
 
 async function reverseGeocode(
   latitude: number,
-  longitude: number
+  longitude: number,
 ): Promise<string | undefined> {
   try {
     const places = await Location.reverseGeocodeAsync({ latitude, longitude });
@@ -68,6 +68,8 @@ export function LocationPickerField({
   cancelLabel = "Cancelar",
   confirmLabel = "Listo",
 }: Props) {
+  const { c, mode } = useAppTheme();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const insets = useSafeAreaInsets();
   const mapRef = useRef<MapView | null>(null);
   const { t } = useTranslation();
@@ -76,13 +78,17 @@ export function LocationPickerField({
     latitude: number;
     longitude: number;
   } | null>(null);
-  const [draftAddress, setDraftAddress] = useState<string | undefined>(undefined);
+  const [draftAddress, setDraftAddress] = useState<string | undefined>(
+    undefined,
+  );
   const [resolving, setResolving] = useState(false);
   const [locating, setLocating] = useState(false);
 
   const formatted =
     value?.address ??
-    (value ? `${value.latitude.toFixed(5)}, ${value.longitude.toFixed(5)}` : undefined);
+    (value
+      ? `${value.latitude.toFixed(5)}, ${value.longitude.toFixed(5)}`
+      : undefined);
 
   const openPicker = async () => {
     if (value) {
@@ -116,7 +122,7 @@ export function LocationPickerField({
         latitudeDelta: 0.01,
         longitudeDelta: 0.01,
       },
-      300
+      300,
     );
   }, [open, draftCoords?.latitude, draftCoords?.longitude]);
 
@@ -135,7 +141,10 @@ export function LocationPickerField({
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
       if (perm.status !== "granted") {
-        Alert.alert("Sin permiso", "Activa la ubicación para usar tu posición actual.");
+        Alert.alert(
+          "Sin permiso",
+          "Activa la ubicación para usar tu posición actual.",
+        );
         return;
       }
       const loc = await Location.getCurrentPositionAsync({});
@@ -191,7 +200,7 @@ export function LocationPickerField({
         <MaterialCommunityIcons
           name="map-marker"
           size={20}
-          color={formatted ? colors.primary : colors.textMuted}
+          color={formatted ? c.trufa : c.inkMuted}
         />
         <Text
           style={[styles.triggerText, !formatted && styles.triggerPlaceholder]}
@@ -202,7 +211,7 @@ export function LocationPickerField({
         <MaterialCommunityIcons
           name="chevron-right"
           size={22}
-          color={colors.textMuted}
+          color={c.inkMuted}
         />
       </Pressable>
 
@@ -219,6 +228,7 @@ export function LocationPickerField({
             ref={mapRef}
             style={StyleSheet.absoluteFill}
             initialRegion={initialRegion}
+            userInterfaceStyle={mode}
             onPress={pickOnMap}
             showsUserLocation
           >
@@ -239,7 +249,7 @@ export function LocationPickerField({
                   <MaterialCommunityIcons
                     name="map-marker"
                     size={36}
-                    color={colors.primary}
+                    color={c.trufa}
                   />
                 </View>
               </Marker>
@@ -247,13 +257,11 @@ export function LocationPickerField({
           </MapView>
 
           {/* Top bar */}
-          <View style={[styles.topBar, { paddingTop: insets.top + spacing.sm }]}>
+          <View
+            style={[styles.topBar, { paddingTop: insets.top + spacing.sm }]}
+          >
             <Pressable style={styles.topBtn} onPress={cancel} hitSlop={8}>
-              <MaterialCommunityIcons
-                name="close"
-                size={22}
-                color={colors.onSurface}
-              />
+              <MaterialCommunityIcons name="close" size={22} color={c.ink} />
             </Pressable>
             <View style={styles.topTitleWrap}>
               <Text style={styles.topTitle}>{label ?? placeholder}</Text>
@@ -268,12 +276,12 @@ export function LocationPickerField({
               hitSlop={8}
             >
               {locating ? (
-                <ActivityIndicator size="small" color={colors.primary} />
+                <ActivityIndicator size="small" color={c.trufa} />
               ) : (
                 <MaterialCommunityIcons
                   name="crosshairs-gps"
                   size={22}
-                  color={colors.primary}
+                  color={c.trufa}
                 />
               )}
             </Pressable>
@@ -290,17 +298,17 @@ export function LocationPickerField({
               <MaterialCommunityIcons
                 name="map-marker-radius"
                 size={22}
-                color={colors.primary}
+                color={c.trufa}
               />
               <View style={{ flex: 1 }}>
                 <Text style={styles.addressLabel}>Ubicación seleccionada</Text>
                 <Text style={styles.addressText} numberOfLines={2}>
                   {resolving
                     ? "Buscando dirección..."
-                    : draftAddress ??
+                    : (draftAddress ??
                       (draftCoords
                         ? `${draftCoords.latitude.toFixed(5)}, ${draftCoords.longitude.toFixed(5)}`
-                        : "Toca el mapa para elegir")}
+                        : "Toca el mapa para elegir"))}
                 </Text>
               </View>
             </View>
@@ -327,172 +335,175 @@ export function LocationPickerField({
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: {
-    gap: spacing.xs + 2,
-  },
-  label: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.onSurface,
-  },
-  required: {
-    color: colors.error,
-  },
-  trigger: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm + 2,
-    height: 50,
-    paddingHorizontal: spacing.md,
-    backgroundColor: colors.surfaceContainerLow,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: "transparent",
-  },
-  triggerError: {
-    borderColor: colors.error,
-  },
-  triggerText: {
-    flex: 1,
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.onSurface,
-  },
-  triggerPlaceholder: {
-    color: colors.textMuted,
-  },
-  errorText: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.error,
-  },
+const makeStyles = (c: Palette) =>
+  StyleSheet.create({
+    wrap: {
+      gap: spacing.xs + 2,
+    },
+    label: {
+      fontFamily: fonts.mono,
+      fontSize: 10,
+      letterSpacing: 1.4,
+      textTransform: "uppercase",
+      color: c.inkMuted,
+    },
+    required: {
+      color: c.lost,
+    },
+    trigger: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm + 2,
+      height: 56,
+      paddingHorizontal: spacing.md,
+      backgroundColor: c.paperRaised,
+      borderRadius: 16,
+      borderWidth: 1.5,
+      borderColor: c.rule,
+    },
+    triggerError: {
+      borderColor: c.lost,
+    },
+    triggerText: {
+      flex: 1,
+      fontFamily: fonts.body,
+      fontSize: 15,
+      color: c.ink,
+    },
+    triggerPlaceholder: {
+      color: c.inkMuted,
+    },
+    errorText: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: c.lost,
+    },
 
-  modalScreen: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
+    modalScreen: {
+      flex: 1,
+      backgroundColor: c.paper,
+    },
 
-  marker: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
+    marker: {
+      alignItems: "center",
+      justifyContent: "center",
+    },
 
-  topBar: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.sm,
-  },
-  topBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.96)",
-    shadowColor: "#000",
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
-  },
-  topTitleWrap: {
-    flex: 1,
-    backgroundColor: "rgba(255,255,255,0.96)",
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.md,
-    shadowColor: "#000",
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
-  },
-  topTitle: {
-    fontFamily: fonts.headingMedium,
-    fontSize: 14,
-    color: colors.onSurface,
-  },
-  topHint: {
-    fontFamily: fonts.body,
-    fontSize: 11,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
+    topBar: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+      paddingBottom: spacing.sm,
+    },
+    topBtn: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: c.paper,
+      shadowColor: c.shadow,
+      shadowOpacity: 0.1,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 4,
+    },
+    topTitleWrap: {
+      flex: 1,
+      backgroundColor: c.paper,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      borderRadius: radii.md,
+      shadowColor: c.shadow,
+      shadowOpacity: 0.08,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 3,
+    },
+    topTitle: {
+      fontFamily: fonts.headingMedium,
+      fontSize: 14,
+      color: c.ink,
+    },
+    topHint: {
+      fontFamily: fonts.body,
+      fontSize: 11,
+      color: c.inkMuted,
+      marginTop: 2,
+    },
 
-  bottomSheet: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "#fff",
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
-    padding: spacing.lg,
-    gap: spacing.md,
-    shadowColor: "#000",
-    shadowOpacity: 0.08,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: -4 },
-    elevation: 8,
-  },
-  addressRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-  },
-  addressLabel: {
-    fontFamily: fonts.body,
-    fontSize: 11,
-    color: colors.textMuted,
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-  },
-  addressText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.onSurface,
-    marginTop: 2,
-  },
+    bottomSheet: {
+      position: "absolute",
+      left: 0,
+      right: 0,
+      bottom: 0,
+      backgroundColor: c.paper,
+      borderTopLeftRadius: radii.xl,
+      borderTopRightRadius: radii.xl,
+      padding: spacing.lg,
+      gap: spacing.md,
+      shadowColor: c.shadow,
+      shadowOpacity: 0.08,
+      shadowRadius: 24,
+      shadowOffset: { width: 0, height: -4 },
+      elevation: 8,
+    },
+    addressRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.md,
+    },
+    addressLabel: {
+      fontFamily: fonts.body,
+      fontSize: 11,
+      color: c.inkMuted,
+      textTransform: "uppercase",
+      letterSpacing: 0.6,
+    },
+    addressText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+      color: c.ink,
+      marginTop: 2,
+    },
 
-  actionsRow: {
-    flexDirection: "row",
-    gap: spacing.sm,
-  },
-  btnGhost: {
-    flex: 1,
-    paddingVertical: 14,
-    borderRadius: radii.md,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: colors.outlineVariant,
-  },
-  btnGhostText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.onSurface,
-  },
-  btnPrimary: {
-    flex: 2,
-    paddingVertical: 14,
-    borderRadius: radii.md,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.primary,
-  },
-  btnPrimaryDisabled: {
-    opacity: 0.5,
-  },
-  btnPrimaryText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: "#fff",
-  },
-});
+    actionsRow: {
+      flexDirection: "row",
+      gap: spacing.sm,
+    },
+    btnGhost: {
+      flex: 1,
+      paddingVertical: 14,
+      borderRadius: radii.md,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1,
+      borderColor: c.rule,
+    },
+    btnGhostText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: c.ink,
+    },
+    btnPrimary: {
+      flex: 2,
+      paddingVertical: 14,
+      borderRadius: radii.md,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: c.trufa,
+    },
+    btnPrimaryDisabled: {
+      opacity: 0.5,
+    },
+    btnPrimaryText: {
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15,
+      color: c.onTrufa,
+    },
+  });

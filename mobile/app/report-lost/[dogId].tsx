@@ -1,20 +1,17 @@
 import React, { useState } from "react";
-import {
-  View,
-  StyleSheet,
-  ScrollView,
-  Pressable,
-  Alert,
-  Share,
-  KeyboardAvoidingView,
-  Platform,
-} from "react-native";
-import { Text } from "react-native-paper";
+import { View, StyleSheet, Alert, Share } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { ScreenHeader } from "../../src/components/ScreenHeader";
-import { FormField } from "../../src/components/FormField";
+import Animated, {
+  FadeInDown,
+  useReducedMotion,
+} from "react-native-reanimated";
+import {
+  Button,
+  Field,
+  FormScaffold,
+  Mono,
+} from "../../src/components/passport";
 import { InfoTip } from "../../src/components/InfoTip";
 import { DatePickerField } from "../../src/components/DatePickerField";
 import {
@@ -22,9 +19,12 @@ import {
   LocationValue,
 } from "../../src/components/LocationPickerField";
 import { LocationSearchField } from "../../src/components/LocationSearchField";
-import { colors, fonts, spacing, radii } from "../../src/theme";
+import { useAppTheme } from "../../src/theme";
 import { dogsApi } from "../../src/api/dogs";
-import { lostReportsApi, CreateLostReportPayload } from "../../src/api/lostReports";
+import {
+  lostReportsApi,
+  CreateLostReportPayload,
+} from "../../src/api/lostReports";
 import { queryKeys } from "../../src/lib/queryClient";
 import { useTranslation } from "../../src/i18n";
 
@@ -33,8 +33,12 @@ export default function ReportLostScreen() {
   const router = useRouter();
   const qc = useQueryClient();
   const { t } = useTranslation();
+  const { c } = useAppTheme();
+  const reduced = useReducedMotion();
 
-  const [location, setLocation] = useState<LocationValue | undefined>(undefined);
+  const [location, setLocation] = useState<LocationValue | undefined>(
+    undefined,
+  );
   const [whenDate, setWhenDate] = useState<Date | undefined>(undefined);
   const [description, setDescription] = useState("");
   const [reward, setReward] = useState("");
@@ -50,7 +54,10 @@ export default function ReportLostScreen() {
 
   const submit = async () => {
     if (!location) {
-      Alert.alert("Falta ubicación", "Selecciona la última ubicación conocida.");
+      Alert.alert(
+        "Falta ubicación",
+        "Selecciona la última ubicación conocida.",
+      );
       return;
     }
     setSubmitting(true);
@@ -64,7 +71,9 @@ export default function ReportLostScreen() {
         lastSeenAddress: location.address,
         lastSeenAt: whenDate ? whenDate.toISOString() : undefined,
         rewardOffered:
-          rewardNumber !== undefined && !isNaN(rewardNumber) ? rewardNumber : undefined,
+          rewardNumber !== undefined && !isNaN(rewardNumber)
+            ? rewardNumber
+            : undefined,
       };
       await lostReportsApi.create(payload);
       qc.invalidateQueries({ queryKey: queryKeys.dogs });
@@ -88,21 +97,35 @@ export default function ReportLostScreen() {
     } catch {}
   };
 
+  const enter = (delay: number) =>
+    reduced ? undefined : FadeInDown.delay(delay).springify().damping(18);
+
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    <FormScaffold
+      caption="Alerta comunitaria"
+      title="Reportar perdido"
+      subtitle={`Estamos a punto de notificar a tu comunidad sobre la desaparición de ${dogName}. Asegúrate de incluir información clara.`}
+      onBack={() => {
+        if (router.canGoBack()) router.back();
+      }}
+      footer={
+        <View style={styles.footer}>
+          <Button
+            label={submitting ? "Activando..." : "Activar alerta ahora"}
+            icon="alert-circle-outline"
+            onPress={submit}
+            loading={submitting}
+          />
+          <Button
+            label="Compartir en redes sociales"
+            icon="share-variant"
+            variant="outline"
+            onPress={shareReport}
+          />
+        </View>
+      }
     >
-      <ScreenHeader title="Reportar perdido" />
-
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <InfoTip
-          tone="red"
-          emoji="🚨"
-          title="Alerta comunitaria"
-          body={`Estamos a punto de notificar a tu comunidad sobre la desaparición de ${dogName}. Asegúrate de incluir información clara.`}
-        />
-
+      <Animated.View entering={enter(0)} style={styles.group}>
         <LocationPickerField
           label="Última ubicación conocida"
           required
@@ -112,9 +135,9 @@ export default function ReportLostScreen() {
         />
 
         <View style={styles.orDivider}>
-          <View style={styles.orLine} />
-          <Text style={styles.orText}>o</Text>
-          <View style={styles.orLine} />
+          <View style={[styles.orLine, { backgroundColor: c.rule }]} />
+          <Mono color={c.inkFaint}>O</Mono>
+          <View style={[styles.orLine, { backgroundColor: c.rule }]} />
         </View>
 
         <LocationSearchField
@@ -143,7 +166,9 @@ export default function ReportLostScreen() {
           }}
           placeholder="Ej: Parque O'Higgins, Santiago"
         />
+      </Animated.View>
 
+      <Animated.View entering={enter(80)} style={styles.group}>
         <DatePickerField
           label="¿Cuándo se perdió?"
           placeholder="Selecciona fecha y hora"
@@ -152,16 +177,17 @@ export default function ReportLostScreen() {
           onChange={setWhenDate}
         />
 
-        <FormField
+        <Field
           label="Descripción"
           placeholder="Cómo iba vestido, comportamiento, etc."
           multiline
           numberOfLines={5}
+          autoCapitalize="sentences"
           value={description}
           onChangeText={setDescription}
         />
 
-        <FormField
+        <Field
           label={t("reportLost.form.rewardLabel")}
           icon="cash"
           keyboardType="numeric"
@@ -172,91 +198,29 @@ export default function ReportLostScreen() {
 
         <InfoTip
           tone="blue"
-          emoji="💡"
           title="¿Qué sucederá después?"
           body="Notificaremos a usuarios cercanos, mostraremos a tu perro en el mapa y en la comunidad. Recibirás avisos cuando alguien lo vea."
         />
-      </ScrollView>
-
-      <View style={styles.footer}>
-        <Pressable
-          style={[styles.btnDanger, submitting && styles.btnDisabled]}
-          onPress={submit}
-          disabled={submitting}
-        >
-          <MaterialCommunityIcons name="alert-circle" size={18} color="#ffffff" />
-          <Text style={styles.btnDangerText}>
-            {submitting ? "Activando..." : "Activar alerta ahora"}
-          </Text>
-        </Pressable>
-        <Pressable style={styles.btnOutline} onPress={shareReport}>
-          <MaterialCommunityIcons name="share-variant" size={18} color={colors.onSurface} />
-          <Text style={styles.btnOutlineText}>Compartir en redes sociales</Text>
-        </Pressable>
-      </View>
-    </KeyboardAvoidingView>
+      </Animated.View>
+    </FormScaffold>
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
-    padding: spacing.lg,
-    gap: spacing.md,
-    paddingBottom: spacing.xxl,
-  },
   footer: {
-    padding: spacing.lg,
-    gap: spacing.sm + 2,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.outlineVariant,
-    backgroundColor: colors.background,
+    flex: 1,
+    gap: 10,
   },
-  btnDanger: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-    backgroundColor: colors.error,
-    paddingVertical: 16,
-    borderRadius: radii.md,
-  },
-  btnDisabled: {
-    opacity: 0.5,
-  },
-  btnDangerText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 16,
-    color: "#ffffff",
-  },
-  btnOutline: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-    paddingVertical: 14,
-    borderRadius: radii.md,
-    borderWidth: 1.5,
-    borderColor: colors.outline,
-  },
-  btnOutlineText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.onSurface,
+  group: {
+    gap: 20,
   },
   orDivider: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.md,
-    marginVertical: spacing.xs,
+    gap: 12,
   },
   orLine: {
     flex: 1,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.outlineVariant,
-  },
-  orText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.textMuted,
+    height: 1,
   },
 });

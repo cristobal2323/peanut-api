@@ -2,21 +2,24 @@ import React from "react";
 import { View, StyleSheet } from "react-native";
 import { Text } from "react-native-paper";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { colors, spacing } from "../theme";
+import { fonts, spacing, useAppTheme } from "../theme";
 
 type Props = {
   icon: React.ComponentProps<typeof MaterialCommunityIcons>["name"];
   message: string;
 };
 
-export const EmptyState: React.FC<Props> = ({ icon, message }) => (
-  <View style={styles.container}>
-    <MaterialCommunityIcons name={icon} size={48} color={colors.primary} />
-    <Text variant="bodyLarge" style={styles.message}>
-      {message}
-    </Text>
-  </View>
-);
+export const EmptyState: React.FC<Props> = ({ icon, message }) => {
+  const { c } = useAppTheme();
+  return (
+    <View style={styles.container}>
+      <MaterialCommunityIcons name={icon} size={34} color={c.inkFaint} />
+      <Text variant="bodyLarge" style={[styles.message, { color: c.inkMuted }]}>
+        {message}
+      </Text>
+    </View>
+  );
+};
 
 const styles = StyleSheet.create({
   container: {
@@ -26,6 +29,6 @@ const styles = StyleSheet.create({
   },
   message: {
     textAlign: "center",
-    color: colors.textMuted,
+    fontFamily: fonts.body,
   },
 });

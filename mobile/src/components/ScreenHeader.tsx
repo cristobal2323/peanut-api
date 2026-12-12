@@ -4,7 +4,10 @@ import { Text } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { colors, fonts, spacing } from "../theme";
+import { fonts, useAppTheme } from "../theme";
+
+/** Overlay variant sits on a photo: light ink on a dark scrim in both themes. */
+const ON_PHOTO = "#F3EEE4";
 
 type Variant = "default" | "overlay";
 
@@ -17,6 +20,7 @@ type Props = {
   style?: ViewStyle;
 };
 
+/** Top bar of pushed screens: round back button and a mono caption. */
 export function ScreenHeader({
   title,
   variant = "default",
@@ -25,6 +29,7 @@ export function ScreenHeader({
   showBack = true,
   style,
 }: Props) {
+  const { c } = useAppTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const isOverlay = variant === "overlay";
@@ -38,22 +43,28 @@ export function ScreenHeader({
     <View
       style={[
         styles.header,
-        isOverlay ? styles.overlayHeader : styles.defaultHeader,
-        { paddingTop: insets.top + spacing.sm },
+        isOverlay ? styles.overlayHeader : { backgroundColor: c.paper },
+        { paddingTop: insets.top + 8 },
         style,
       ]}
     >
       <View style={styles.leftSlot}>
         {showBack && (
           <Pressable
-            style={[styles.iconButton, isOverlay && styles.iconButtonOverlay]}
+            accessibilityRole="button"
+            accessibilityLabel="Volver"
+            style={({ pressed }) => [
+              styles.iconButton,
+              isOverlay ? styles.iconButtonOverlay : { borderColor: c.rule },
+              pressed && styles.pressed,
+            ]}
             onPress={back}
-            hitSlop={8}
+            hitSlop={6}
           >
             <MaterialCommunityIcons
-              name="chevron-left"
-              size={26}
-              color={isOverlay ? "#ffffff" : colors.onSurface}
+              name="arrow-left"
+              size={22}
+              color={isOverlay ? ON_PHOTO : c.ink}
             />
           </Pressable>
         )}
@@ -62,13 +73,10 @@ export function ScreenHeader({
       <View style={styles.titleSlot}>
         {title && (
           <Text
-            style={[
-              styles.title,
-              { color: isOverlay ? "#ffffff" : colors.onSurface },
-            ]}
+            style={[styles.title, { color: isOverlay ? ON_PHOTO : c.inkMuted }]}
             numberOfLines={1}
           >
-            {title}
+            {title.toUpperCase()}
           </Text>
         )}
       </View>
@@ -82,14 +90,9 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.sm,
+    paddingHorizontal: 20,
+    paddingBottom: 8,
     minHeight: 56,
-  },
-  defaultHeader: {
-    backgroundColor: colors.background,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.outlineVariant,
   },
   overlayHeader: {
     backgroundColor: "transparent",
@@ -108,21 +111,25 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   rightSlot: {
-    width: 48,
+    minWidth: 48,
     alignItems: "flex-end",
   },
   title: {
-    fontFamily: fonts.headingMedium,
-    fontSize: 17,
+    fontFamily: fonts.mono,
+    fontSize: 10,
+    letterSpacing: 1.4,
   },
   iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
   iconButtonOverlay: {
-    backgroundColor: "rgba(0,0,0,0.4)",
+    backgroundColor: "rgba(23,18,14,0.55)",
+    borderColor: "transparent",
   },
+  pressed: { opacity: 0.6 },
 });

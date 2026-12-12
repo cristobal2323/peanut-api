@@ -13,9 +13,7 @@ import {
 import { Text } from "react-native-paper";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, fonts, palettes, spacing, radii } from "../theme";
-
-const L = palettes.light;
+import { fonts, spacing, radii, useAppTheme, type Palette } from "../theme";
 
 export type SelectOption = {
   id: string;
@@ -52,6 +50,8 @@ export function SearchableSelect({
   error,
   containerStyle,
 }: Props) {
+  const { c } = useAppTheme();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const insets = useSafeAreaInsets();
@@ -96,7 +96,7 @@ export function SearchableSelect({
         <MaterialCommunityIcons
           name="chevron-down"
           size={22}
-          color={colors.textMuted}
+          color={c.inkMuted}
         />
       </Pressable>
 
@@ -136,11 +136,7 @@ export function SearchableSelect({
                 }}
                 hitSlop={8}
               >
-                <MaterialCommunityIcons
-                  name="close"
-                  size={22}
-                  color={colors.onSurface}
-                />
+                <MaterialCommunityIcons name="close" size={22} color={c.ink} />
               </Pressable>
             </View>
 
@@ -148,13 +144,13 @@ export function SearchableSelect({
               <MaterialCommunityIcons
                 name="magnify"
                 size={20}
-                color={colors.textMuted}
+                color={c.inkMuted}
               />
               <TextInput
                 value={query}
                 onChangeText={setQuery}
                 placeholder={searchPlaceholder}
-                placeholderTextColor={colors.textMuted}
+                placeholderTextColor={c.inkMuted}
                 style={styles.searchInput}
                 autoFocus
               />
@@ -162,7 +158,7 @@ export function SearchableSelect({
 
             {loading ? (
               <View style={styles.loadingWrap}>
-                <ActivityIndicator color={colors.primary} />
+                <ActivityIndicator color={c.trufa} />
               </View>
             ) : (
               <FlatList
@@ -203,7 +199,7 @@ export function SearchableSelect({
                         <MaterialCommunityIcons
                           name="check"
                           size={20}
-                          color={L.trufaDeep}
+                          color={c.trufaDeep}
                         />
                       )}
                     </Pressable>
@@ -218,145 +214,146 @@ export function SearchableSelect({
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: {
-    gap: 8,
-  },
-  label: {
-    fontFamily: fonts.mono,
-    fontSize: 10,
-    letterSpacing: 1.4,
-    color: L.inkMuted,
-  },
-  required: {
-    color: colors.error,
-  },
-  trigger: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    height: 56,
-    paddingHorizontal: spacing.md,
-    backgroundColor: L.paperRaised,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: L.rule,
-  },
-  triggerError: {
-    borderColor: colors.error,
-  },
-  triggerText: {
-    flex: 1,
-    fontFamily: fonts.bodyMedium,
-    fontSize: 16,
-    color: L.ink,
-  },
-  triggerPlaceholder: {
-    color: L.inkFaint,
-  },
-  errorText: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.error,
-  },
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.45)",
-    justifyContent: "flex-end",
-  },
-  sheet: {
-    backgroundColor: L.paper,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    maxHeight: "85%",
-    paddingTop: spacing.sm,
-  },
-  grabber: {
-    alignSelf: "center",
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.outlineVariant,
-    marginBottom: spacing.sm,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.outlineVariant,
-  },
-  modalTitle: {
-    fontFamily: fonts.display,
-    fontSize: 24,
-    color: colors.onSurface,
-  },
-  searchBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    marginHorizontal: spacing.lg,
-    marginTop: spacing.md,
-    paddingHorizontal: spacing.md,
-    height: 48,
-    backgroundColor: L.paperRaised,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: L.rule,
-  },
-  searchInput: {
-    flex: 1,
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.onSurface,
-    paddingVertical: 0,
-  },
-  listContent: {
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.sm,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-    borderRadius: radii.md,
-  },
-  rowSelected: {
-    backgroundColor: L.paperSunk,
-  },
-  rowPressed: {
-    backgroundColor: colors.surfaceContainerLow,
-  },
-  rowLabel: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 15,
-    color: colors.onSurface,
-  },
-  rowLabelSelected: {
-    color: L.ink,
-    fontFamily: fonts.bodySemiBold,
-  },
-  rowHint: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  loadingWrap: {
-    paddingVertical: spacing.xl,
-    alignItems: "center",
-  },
-  emptyWrap: {
-    paddingVertical: spacing.xl,
-    alignItems: "center",
-  },
-  emptyText: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.textMuted,
-  },
-});
+const makeStyles = (c: Palette) =>
+  StyleSheet.create({
+    wrap: {
+      gap: 8,
+    },
+    label: {
+      fontFamily: fonts.mono,
+      fontSize: 10,
+      letterSpacing: 1.4,
+      color: c.inkMuted,
+    },
+    required: {
+      color: c.lost,
+    },
+    trigger: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      height: 56,
+      paddingHorizontal: spacing.md,
+      backgroundColor: c.paperRaised,
+      borderRadius: 16,
+      borderWidth: 1.5,
+      borderColor: c.rule,
+    },
+    triggerError: {
+      borderColor: c.lost,
+    },
+    triggerText: {
+      flex: 1,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 16,
+      color: c.ink,
+    },
+    triggerPlaceholder: {
+      color: c.inkFaint,
+    },
+    errorText: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: c.lost,
+    },
+    backdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.45)",
+      justifyContent: "flex-end",
+    },
+    sheet: {
+      backgroundColor: c.paper,
+      borderTopLeftRadius: 28,
+      borderTopRightRadius: 28,
+      maxHeight: "85%",
+      paddingTop: spacing.sm,
+    },
+    grabber: {
+      alignSelf: "center",
+      width: 40,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: c.rule,
+      marginBottom: spacing.sm,
+    },
+    modalHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.md,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.rule,
+    },
+    modalTitle: {
+      fontFamily: fonts.display,
+      fontSize: 24,
+      color: c.ink,
+    },
+    searchBox: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      marginHorizontal: spacing.lg,
+      marginTop: spacing.md,
+      paddingHorizontal: spacing.md,
+      height: 48,
+      backgroundColor: c.paperRaised,
+      borderRadius: 24,
+      borderWidth: 1,
+      borderColor: c.rule,
+    },
+    searchInput: {
+      flex: 1,
+      fontFamily: fonts.body,
+      fontSize: 15,
+      color: c.ink,
+      paddingVertical: 0,
+    },
+    listContent: {
+      paddingVertical: spacing.sm,
+      paddingHorizontal: spacing.sm,
+    },
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.md,
+      borderRadius: radii.md,
+    },
+    rowSelected: {
+      backgroundColor: c.paperSunk,
+    },
+    rowPressed: {
+      backgroundColor: c.paperSunk,
+    },
+    rowLabel: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 15,
+      color: c.ink,
+    },
+    rowLabelSelected: {
+      color: c.ink,
+      fontFamily: fonts.bodySemiBold,
+    },
+    rowHint: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: c.inkMuted,
+      marginTop: 2,
+    },
+    loadingWrap: {
+      paddingVertical: spacing.xl,
+      alignItems: "center",
+    },
+    emptyWrap: {
+      paddingVertical: spacing.xl,
+      alignItems: "center",
+    },
+    emptyText: {
+      fontFamily: fonts.body,
+      fontSize: 14,
+      color: c.inkMuted,
+    },
+  });

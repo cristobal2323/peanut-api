@@ -1,17 +1,15 @@
 import React from "react";
-import {
-  View,
-  StyleSheet,
-  ScrollView,
-  Pressable,
-  Image,
-} from "react-native";
-import { Text } from "react-native-paper";
+import { View, StyleSheet, Pressable, Image, Text } from "react-native";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, fonts, radii, spacing } from "../src/theme";
+import Animated, {
+  FadeInDown,
+  useReducedMotion,
+} from "react-native-reanimated";
+import { fonts, useAppTheme } from "../src/theme";
+import { FormScaffold, Mono, NavRow } from "../src/components/passport";
+import { haptics } from "../src/lib/haptics";
 import { dogsApi, mapApiDogToDog } from "../src/api/dogs";
 import { queryKeys } from "../src/lib/queryClient";
 import { useAuthStore } from "../src/store/auth";
@@ -20,7 +18,8 @@ import { useTranslation } from "../src/i18n";
 
 export default function ReportLostPickerScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
+  const { c } = useAppTheme();
+  const reduced = useReducedMotion();
   const user = useAuthStore((s) => s.user);
   const locale = usePreferencesStore((s) => s.locale);
   const { t } = useTranslation();
@@ -41,201 +40,158 @@ export default function ReportLostPickerScreen() {
     router.replace("/found-dog");
   };
 
+  const enter = (delay: number) =>
+    reduced ? undefined : FadeInDown.delay(delay).springify().damping(18);
+
   return (
-    <View style={styles.screen}>
-      <View style={[styles.topBar, { paddingTop: insets.top + spacing.sm }]}>
-        <Pressable style={styles.closeBtn} onPress={() => router.back()} hitSlop={8}>
-          <MaterialCommunityIcons name="close" size={22} color={colors.onSurface} />
-        </Pressable>
-      </View>
-
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.banner}>
-          <View style={styles.bannerIcon}>
-            <MaterialCommunityIcons name="alert-circle" size={26} color="#fff" />
+    <FormScaffold
+      modal
+      backIcon="close"
+      title={t("reportLost.pickerTitle")}
+      subtitle={t("reportLost.pickerSubtitle")}
+      onBack={() => router.back()}
+    >
+      {dogs.length > 0 ? (
+        <Animated.View entering={enter(0)}>
+          <View style={[styles.sectionHead, { borderColor: c.rule }]}>
+            <Mono color={c.inkFaint}>
+              {t("reportLost.myDogsHeader").toUpperCase()}
+            </Mono>
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.bannerTitle}>{t("reportLost.pickerTitle")}</Text>
-            <Text style={styles.bannerSub}>{t("reportLost.pickerSubtitle")}</Text>
-          </View>
-        </View>
-
-        {dogs.length > 0 ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionHeader}>{t("reportLost.myDogsHeader")}</Text>
-            {dogs.map((dog) => {
-              const isLost = dog.status === "lost";
-              return (
-                <Pressable
-                  key={dog.id}
-                  style={[styles.dogCard, isLost && styles.dogCardDisabled]}
-                  onPress={() => !isLost && chooseDog(dog.id)}
-                  disabled={isLost}
-                >
-                  {dog.photo ? (
-                    <Image source={{ uri: dog.photo }} style={styles.dogAvatar} />
-                  ) : (
-                    <View style={[styles.dogAvatar, styles.dogAvatarFb]}>
-                      <MaterialCommunityIcons
-                        name="dog"
-                        size={24}
-                        color={colors.outlineVariant}
-                      />
-                    </View>
-                  )}
-                  <View style={styles.dogInfo}>
-                    <Text style={styles.dogName}>{dog.name}</Text>
-                    <Text style={styles.dogBreed}>{dog.breed || "—"}</Text>
-                  </View>
+          {dogs.map((dog) => {
+            const isLost = dog.status === "lost";
+            const statusLabel = isLost
+              ? t("reportLost.alreadyReported")
+              : t("reportLost.safeBadge");
+            const statusColor = isLost ? c.lost : c.safe;
+            return (
+              <Pressable
+                key={dog.id}
+                accessibilityRole="button"
+                accessibilityLabel={`${dog.name}. ${statusLabel}`}
+                accessibilityState={{ disabled: isLost }}
+                style={({ pressed }) => [
+                  styles.dogRow,
+                  {
+                    borderColor: c.rule,
+                    opacity: isLost ? 0.55 : pressed ? 0.6 : 1,
+                  },
+                ]}
+                onPress={() => {
+                  if (isLost) return;
+                  haptics.tap();
+                  chooseDog(dog.id);
+                }}
+                disabled={isLost}
+              >
+                {dog.photo ? (
+                  <Image
+                    source={{ uri: dog.photo }}
+                    style={[styles.dogAvatar, { borderColor: c.rule }]}
+                  />
+                ) : (
                   <View
                     style={[
-                      styles.statusBadge,
-                      isLost ? styles.statusBadgeLost : styles.statusBadgeSafe,
+                      styles.dogAvatar,
+                      styles.dogAvatarFb,
+                      { backgroundColor: c.paperSunk, borderColor: c.rule },
                     ]}
                   >
-                    <Text
-                      style={[
-                        styles.statusBadgeText,
-                        { color: isLost ? colors.error : "#fff" },
-                      ]}
-                    >
-                      {isLost ? t("reportLost.alreadyReported") : t("reportLost.safeBadge")}
-                    </Text>
-                  </View>
-                  {!isLost && (
                     <MaterialCommunityIcons
-                      name="chevron-right"
-                      size={22}
-                      color={colors.textMuted}
+                      name="dog"
+                      size={24}
+                      color={c.inkFaint}
                     />
-                  )}
-                </Pressable>
-              );
-            })}
-          </View>
-        ) : (
-          <View style={styles.emptySection}>
-            <Text style={styles.emptyTitle}>{t("reportLost.emptyDogsTitle")}</Text>
-            <Text style={styles.emptySub}>{t("reportLost.emptyDogsSubtitle")}</Text>
-          </View>
-        )}
+                  </View>
+                )}
+                <View style={styles.dogInfo}>
+                  <Text
+                    style={[styles.dogName, { color: c.ink }]}
+                    numberOfLines={1}
+                  >
+                    {dog.name}
+                  </Text>
+                  <Text
+                    style={[styles.dogBreed, { color: c.inkMuted }]}
+                    numberOfLines={1}
+                  >
+                    {dog.breed || "—"}
+                  </Text>
+                  <View style={styles.statusLine}>
+                    <View
+                      style={[
+                        styles.statusDot,
+                        { backgroundColor: statusColor },
+                      ]}
+                    />
+                    <Mono color={statusColor}>{statusLabel.toUpperCase()}</Mono>
+                  </View>
+                </View>
+                {!isLost && (
+                  <MaterialCommunityIcons
+                    name="arrow-right"
+                    size={20}
+                    color={c.inkFaint}
+                  />
+                )}
+              </Pressable>
+            );
+          })}
+        </Animated.View>
+      ) : (
+        <Animated.View
+          entering={enter(0)}
+          style={[styles.empty, { borderColor: c.rule }]}
+        >
+          <Text style={[styles.emptyTitle, { color: c.ink }]}>
+            {t("reportLost.emptyDogsTitle")}
+          </Text>
+          <Text style={[styles.emptySub, { color: c.inkMuted }]}>
+            {t("reportLost.emptyDogsSubtitle")}
+          </Text>
+        </Animated.View>
+      )}
 
+      <Animated.View entering={enter(80)}>
         <View style={styles.dividerRow}>
-          <View style={styles.dividerLine} />
-          <Text style={styles.dividerText}>{t("reportLost.dividerOr")}</Text>
-          <View style={styles.dividerLine} />
+          <View style={[styles.dividerLine, { backgroundColor: c.rule }]} />
+          <Mono color={c.inkFaint}>
+            {t("reportLost.dividerOr").toUpperCase()}
+          </Mono>
+          <View style={[styles.dividerLine, { backgroundColor: c.rule }]} />
         </View>
 
-        <Pressable style={styles.otherCard} onPress={goOtherDog}>
-          <View style={styles.otherIcon}>
-            <MaterialCommunityIcons
-              name="line-scan"
-              size={22}
-              color={colors.secondary}
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.otherTitle}>{t("reportLost.otherDogTitle")}</Text>
-            <Text style={styles.otherSub}>{t("reportLost.otherDogSubtitle")}</Text>
-          </View>
-          <MaterialCommunityIcons
-            name="chevron-right"
-            size={22}
-            color={colors.textMuted}
-          />
-        </Pressable>
-      </ScrollView>
-    </View>
+        <NavRow
+          icon="line-scan"
+          title={t("reportLost.otherDogTitle")}
+          subtitle={t("reportLost.otherDogSubtitle")}
+          onPress={goOtherDog}
+        />
+      </Animated.View>
+    </FormScaffold>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.background,
+  sectionHead: {
+    paddingBottom: 10,
+    borderBottomWidth: 1,
   },
-  topBar: {
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.sm,
-    alignItems: "flex-end",
-  },
-  closeBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surfaceContainerLow,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  content: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xxl,
-    gap: spacing.lg,
-  },
-
-  banner: {
+  dogRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.md,
-    backgroundColor: colors.error,
-    borderRadius: radii.xl,
-    padding: spacing.lg,
-  },
-  bannerIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "rgba(255,255,255,0.2)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  bannerTitle: {
-    fontFamily: fonts.heading,
-    fontSize: 18,
-    color: "#fff",
-  },
-  bannerSub: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: "rgba(255,255,255,0.9)",
-    marginTop: 2,
-  },
-
-  section: {
-    gap: spacing.sm,
-  },
-  sectionHeader: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
-    color: colors.textMuted,
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-    marginBottom: spacing.xs,
-  },
-
-  dogCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    padding: spacing.md,
-    backgroundColor: colors.surfaceContainerLowest,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.outlineVariant,
-  },
-  dogCardDisabled: {
-    opacity: 0.55,
+    gap: 16,
+    minHeight: 84,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
   },
   dogAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 1,
   },
   dogAvatarFb: {
-    backgroundColor: colors.surfaceContainerHigh,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -243,96 +199,49 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   dogName: {
-    fontFamily: fonts.headingMedium,
-    fontSize: 15,
-    color: colors.onSurface,
+    fontFamily: fonts.heading,
+    fontSize: 18,
   },
   dogBreed: {
     fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textMuted,
+    fontSize: 13,
+    lineHeight: 18,
     marginTop: 2,
   },
-
-  statusBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radii.full,
-  },
-  statusBadgeSafe: {
-    backgroundColor: colors.tertiary,
-  },
-  statusBadgeLost: {
-    backgroundColor: colors.errorContainer,
-  },
-  statusBadgeText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 11,
-  },
-
-  emptySection: {
-    padding: spacing.lg,
+  statusLine: {
+    flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.surfaceContainerLowest,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.outlineVariant,
-    gap: spacing.xs,
+    gap: 6,
+    marginTop: 6,
+  },
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  empty: {
+    paddingVertical: 20,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    gap: 6,
   },
   emptyTitle: {
-    fontFamily: fonts.headingMedium,
-    fontSize: 15,
-    color: colors.onSurface,
-    textAlign: "center",
+    fontFamily: fonts.heading,
+    fontSize: 18,
   },
   emptySub: {
     fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textMuted,
-    textAlign: "center",
+    fontSize: 15,
+    lineHeight: 22,
   },
-
   dividerRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.sm,
+    gap: 12,
+    minHeight: 24,
   },
   dividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: colors.outlineVariant,
-  },
-  dividerText: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textMuted,
-  },
-
-  otherCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    padding: spacing.md,
-    backgroundColor: colors.secondaryContainer,
-    borderRadius: radii.lg,
-  },
-  otherIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "rgba(59,130,246,0.15)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  otherTitle: {
-    fontFamily: fonts.headingMedium,
-    fontSize: 15,
-    color: colors.onSurface,
-  },
-  otherSub: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
   },
 });
