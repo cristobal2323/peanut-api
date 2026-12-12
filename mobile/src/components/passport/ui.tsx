@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -177,20 +178,24 @@ export const TopBar = ({
   backIcon = "arrow-left",
   right,
   color,
+  modal,
 }: {
   title?: string;
   onBack: () => void;
   backIcon?: IconName;
   right?: React.ReactNode;
   color?: string;
+  /** Screen is presented as a modal: on iOS the sheet already sits below the status bar. */
+  modal?: boolean;
 }) => {
   const insets = useSafeAreaInsets();
   const { c } = useAppTheme();
+  const top = modal && Platform.OS === "ios" ? 16 : insets.top + 8;
   return (
-    <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
+    <View style={[styles.topBar, { paddingTop: top }]}>
       <CircleButton
         icon={backIcon}
-        label="Volver"
+        label={backIcon === "close" ? "Cerrar" : "Volver"}
         onPress={onBack}
         tone="line"
         color={color}

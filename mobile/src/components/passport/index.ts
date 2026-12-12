@@ -17,9 +17,14 @@ export type { IconName } from "./ui";
 export {
   AuthFooterLink,
   AuthScaffold,
+  Check,
   Field,
   FormikField,
   FormNote,
+  FormScaffold,
+  FieldLabel,
+  PhotoSlot,
+  Segmented,
   LangSwitch,
   Switch,
 } from "./form";

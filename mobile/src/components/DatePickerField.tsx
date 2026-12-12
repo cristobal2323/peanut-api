@@ -14,8 +14,10 @@ import DateTimePicker, {
   DateTimePickerAndroid,
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
-import { colors, fonts, spacing, radii } from "../theme";
+import { colors, fonts, palettes, spacing } from "../theme";
 import { usePreferencesStore } from "../store/preferences";
+
+const L = palettes.light;
 
 type Mode = "date" | "datetime";
 
@@ -63,7 +65,7 @@ export function DatePickerField({
     locale === "en" ? "en-US" : "es-CL",
     mode === "datetime"
       ? { dateStyle: "medium", timeStyle: "short" }
-      : { dateStyle: "long" }
+      : { dateStyle: "long" },
   );
 
   const formatted = value ? formatter.format(value) : undefined;
@@ -118,7 +120,7 @@ export function DatePickerField({
     <View style={[styles.wrap, containerStyle]}>
       {label && (
         <Text style={styles.label}>
-          {label}
+          {label.toUpperCase()}
           {required && <Text style={styles.required}> *</Text>}
         </Text>
       )}
@@ -133,10 +135,7 @@ export function DatePickerField({
           color={colors.textMuted}
         />
         <Text
-          style={[
-            styles.triggerText,
-            !formatted && styles.triggerPlaceholder,
-          ]}
+          style={[styles.triggerText, !formatted && styles.triggerPlaceholder]}
           numberOfLines={1}
         >
           {formatted ?? placeholder}
@@ -172,9 +171,7 @@ export function DatePickerField({
                 </Pressable>
                 <Text style={styles.sheetTitle}>{label ?? placeholder}</Text>
                 <Pressable onPress={confirmIOS} hitSlop={8}>
-                  <Text
-                    style={[styles.sheetAction, styles.sheetActionPrimary]}
-                  >
+                  <Text style={[styles.sheetAction, styles.sheetActionPrimary]}>
                     {confirmLabel}
                   </Text>
                 </Pressable>
@@ -201,12 +198,13 @@ export function DatePickerField({
 
 const styles = StyleSheet.create({
   wrap: {
-    gap: spacing.xs + 2,
+    gap: 8,
   },
   label: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.onSurface,
+    fontFamily: fonts.mono,
+    fontSize: 10,
+    letterSpacing: 1.4,
+    color: L.inkMuted,
   },
   required: {
     color: colors.error,
@@ -215,24 +213,24 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm + 2,
-    height: 50,
+    height: 56,
     paddingHorizontal: spacing.md,
-    backgroundColor: colors.surfaceContainerLow,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: "transparent",
+    backgroundColor: L.paperRaised,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: L.rule,
   },
   triggerError: {
     borderColor: colors.error,
   },
   triggerText: {
     flex: 1,
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.onSurface,
+    fontFamily: fonts.bodyMedium,
+    fontSize: 16,
+    color: L.ink,
   },
   triggerPlaceholder: {
-    color: colors.textMuted,
+    color: L.inkFaint,
   },
   errorText: {
     fontFamily: fonts.body,
@@ -245,9 +243,9 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheet: {
-    backgroundColor: "#ffffff",
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
+    backgroundColor: L.paper,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     paddingTop: spacing.sm,
   },
   grabber: {
@@ -276,7 +274,7 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
   },
   sheetActionPrimary: {
-    color: colors.primary,
+    color: L.trufaDeep,
     fontFamily: fonts.bodySemiBold,
   },
 });

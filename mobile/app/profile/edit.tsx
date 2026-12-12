@@ -1,21 +1,13 @@
 import React, { useState } from "react";
-import {
-  View,
-  StyleSheet,
-  ScrollView,
-  Pressable,
-  Image,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-} from "react-native";
-import { Text } from "react-native-paper";
+import { Alert } from "react-native";
 import { useRouter } from "expo-router";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import { ScreenHeader } from "../../src/components/ScreenHeader";
-import { FormField } from "../../src/components/FormField";
-import { colors, fonts, spacing, radii } from "../../src/theme";
+import { Button } from "../../src/components/passport";
+import {
+  Field,
+  FormScaffold,
+  PhotoSlot,
+} from "../../src/components/passport/form";
 import { useAuthStore } from "../../src/store/auth";
 import { api } from "../../src/api/mockApi";
 
@@ -65,140 +57,69 @@ export default function EditProfileScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <ScreenHeader title="Editar perfil" />
-
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Pressable style={styles.avatarBtn} onPress={pickAvatar}>
-          {form.avatarUrl ? (
-            <Image source={{ uri: form.avatarUrl }} style={styles.avatarImg} />
-          ) : (
-            <View style={styles.avatarPlaceholder}>
-              <MaterialCommunityIcons name="camera-plus" size={32} color={colors.primary} />
-            </View>
-          )}
-          <View style={styles.avatarBadge}>
-            <MaterialCommunityIcons name="pencil" size={14} color="#ffffff" />
-          </View>
-        </Pressable>
-        <Text style={styles.avatarHint}>Toca para cambiar tu foto</Text>
-
-        <FormField
-          label="Nombre completo"
-          required
-          value={form.name}
-          onChangeText={(v) => update("name", v)}
-        />
-        <FormField
-          label="Email"
-          required
-          icon="email-outline"
-          keyboardType="email-address"
-          autoCapitalize="none"
-          value={form.email}
-          onChangeText={(v) => update("email", v)}
-        />
-        <FormField
-          label="Teléfono"
-          icon="phone"
-          keyboardType="phone-pad"
-          value={form.phone}
-          onChangeText={(v) => update("phone", v)}
-        />
-        <FormField
-          label="Ciudad"
-          value={form.city}
-          onChangeText={(v) => update("city", v)}
-        />
-        <FormField
-          label="País"
-          value={form.country}
-          onChangeText={(v) => update("country", v)}
-        />
-      </ScrollView>
-
-      <View style={styles.footer}>
-        <Pressable
-          style={[styles.btnPrimary, saving && styles.btnDisabled]}
+    <FormScaffold
+      caption="Perfil"
+      title="Editar perfil"
+      onBack={() => router.back()}
+      footer={
+        <Button
+          label={saving ? "Guardando..." : "Guardar cambios"}
+          icon="check"
           onPress={save}
-          disabled={saving}
-        >
-          <Text style={styles.btnPrimaryText}>
-            {saving ? "Guardando..." : "Guardar cambios"}
-          </Text>
-        </Pressable>
-      </View>
-    </KeyboardAvoidingView>
+          loading={saving}
+          style={{ flex: 1 }}
+        />
+      }
+    >
+      <PhotoSlot
+        shape="circle"
+        uri={form.avatarUrl || undefined}
+        onPress={pickAvatar}
+        hint="Toca para cambiar tu foto"
+      />
+      <Field
+        label="Nombre completo"
+        required
+        autoCapitalize="words"
+        autoComplete="name"
+        textContentType="name"
+        value={form.name}
+        onChangeText={(v) => update("name", v)}
+      />
+      <Field
+        label="Email"
+        required
+        icon="email-outline"
+        keyboardType="email-address"
+        autoComplete="email"
+        textContentType="emailAddress"
+        autoCorrect={false}
+        value={form.email}
+        onChangeText={(v) => update("email", v)}
+      />
+      <Field
+        label="Teléfono"
+        icon="phone-outline"
+        keyboardType="phone-pad"
+        autoComplete="tel"
+        textContentType="telephoneNumber"
+        value={form.phone}
+        onChangeText={(v) => update("phone", v)}
+      />
+      <Field
+        label="Ciudad"
+        autoCapitalize="words"
+        textContentType="addressCity"
+        value={form.city}
+        onChangeText={(v) => update("city", v)}
+      />
+      <Field
+        label="País"
+        autoCapitalize="words"
+        textContentType="countryName"
+        value={form.country}
+        onChangeText={(v) => update("country", v)}
+      />
+    </FormScaffold>
   );
 }
-
-const styles = StyleSheet.create({
-  content: {
-    padding: spacing.lg,
-    gap: spacing.md,
-    paddingBottom: spacing.xxl,
-    alignItems: "stretch",
-  },
-  avatarBtn: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: colors.surfaceContainerLow,
-    alignSelf: "center",
-    overflow: "hidden",
-    position: "relative",
-  },
-  avatarImg: {
-    width: "100%",
-    height: "100%",
-  },
-  avatarPlaceholder: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarBadge: {
-    position: "absolute",
-    bottom: 6,
-    right: 6,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: "#ffffff",
-  },
-  avatarHint: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textMuted,
-    textAlign: "center",
-    marginTop: -spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  footer: {
-    padding: spacing.lg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.outlineVariant,
-    backgroundColor: colors.background,
-  },
-  btnPrimary: {
-    backgroundColor: colors.primary,
-    paddingVertical: 16,
-    borderRadius: radii.md,
-    alignItems: "center",
-  },
-  btnDisabled: {
-    opacity: 0.5,
-  },
-  btnPrimaryText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 16,
-    color: "#ffffff",
-  },
-});

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import {
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -26,7 +27,7 @@ import { haptics } from "../../lib/haptics";
 import { usePreferencesStore } from "../../store/preferences";
 import { useTranslation } from "../../i18n";
 import { NosePrint } from "./NosePrint";
-import { CircleButton, Mono, type IconName } from "./ui";
+import { CircleButton, Mono, TopBar, type IconName } from "./ui";
 
 type FieldProps = Omit<TextInputProps, "style"> & {
   label: string;
@@ -34,6 +35,27 @@ type FieldProps = Omit<TextInputProps, "style"> & {
   /** Hides the text and adds a show/hide control. */
   secure?: boolean;
   icon?: IconName;
+  /** Marks the caption with an asterisk. */
+  required?: boolean;
+};
+
+/** Mono caption above a control, with the required mark. */
+export const FieldLabel = ({
+  label,
+  required,
+  color,
+}: {
+  label: string;
+  required?: boolean;
+  color?: string;
+}) => {
+  const { c } = useAppTheme();
+  return (
+    <Mono color={color ?? c.inkMuted}>
+      {label.toUpperCase()}
+      {required && <Text style={{ color: c.lost }}> *</Text>}
+    </Mono>
+  );
 };
 
 /** Text field: mono caption, paper box, ink border on focus, red on error. */
@@ -42,10 +64,12 @@ export const Field = ({
   error,
   secure,
   icon,
+  required,
   onFocus,
   onBlur,
   ...rest
 }: FieldProps) => {
+  const multiline = !!rest.multiline;
   const { c } = useAppTheme();
   const [focused, setFocused] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -53,10 +77,15 @@ export const Field = ({
 
   return (
     <View style={styles.field}>
-      <Mono color={error ? c.lost : c.inkMuted}>{label.toUpperCase()}</Mono>
+      <FieldLabel
+        label={label}
+        required={required}
+        color={error ? c.lost : undefined}
+      />
       <View
         style={[
           styles.fieldBox,
+          multiline && styles.fieldBoxMulti,
           { backgroundColor: c.paperRaised, borderColor: border },
         ]}
       >
@@ -77,7 +106,12 @@ export const Field = ({
             setFocused(false);
             onBlur?.(e);
           }}
-          style={[styles.fieldInput, { color: c.ink }]}
+          textAlignVertical={multiline ? "top" : "center"}
+          style={[
+            styles.fieldInput,
+            multiline && styles.fieldInputMulti,
+            { color: c.ink },
+          ]}
           {...rest}
         />
         {secure && (
@@ -359,6 +393,243 @@ export const FormNote = ({
   );
 };
 
+/** One-of-N choice laid out as equal pills. */
+export function Segmented<T extends string>({
+  label,
+  required,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  required?: boolean;
+  value: T;
+  options: { label: string; value: T; icon?: IconName }[];
+  onChange: (next: T) => void;
+}) {
+  const { c } = useAppTheme();
+  return (
+    <View style={styles.field} accessibilityRole="radiogroup">
+      <FieldLabel label={label} required={required} />
+      <View style={styles.segRow}>
+        {options.map((opt) => {
+          const active = opt.value === value;
+          const fg = active ? c.onAction : c.ink;
+          return (
+            <Pressable
+              key={opt.value}
+              accessibilityRole="radio"
+              accessibilityLabel={opt.label}
+              accessibilityState={{ selected: active }}
+              onPress={() => {
+                if (active) return;
+                haptics.selection();
+                onChange(opt.value);
+              }}
+              style={[
+                styles.seg,
+                {
+                  backgroundColor: active ? c.action : c.paperRaised,
+                  borderColor: active ? c.action : c.rule,
+                },
+              ]}
+            >
+              {opt.icon && (
+                <MaterialCommunityIcons name={opt.icon} size={18} color={fg} />
+              )}
+              <Text style={[styles.segText, { color: fg }]}>{opt.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/** Checkbox with its label; the whole row is the target. */
+export const Check = ({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}) => {
+  const { c } = useAppTheme();
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityLabel={label}
+      accessibilityState={{ checked }}
+      onPress={() => {
+        haptics.selection();
+        onChange(!checked);
+      }}
+      style={styles.check}
+    >
+      <View
+        style={[
+          styles.checkBox,
+          {
+            borderColor: checked ? c.action : c.inkFaint,
+            backgroundColor: checked ? c.action : "transparent",
+          },
+        ]}
+      >
+        {checked && (
+          <MaterialCommunityIcons name="check" size={16} color={c.onAction} />
+        )}
+      </View>
+      <Text style={[styles.checkText, { color: c.ink }]}>{label}</Text>
+    </Pressable>
+  );
+};
+
+/** Photo slot: passport-style portrait for dogs, circle for people. */
+export const PhotoSlot = ({
+  uri,
+  onPress,
+  hint,
+  shape = "portrait",
+}: {
+  uri?: string;
+  onPress: () => void;
+  hint: string;
+  shape?: "portrait" | "circle";
+}) => {
+  const { c } = useAppTheme();
+  const size =
+    shape === "circle"
+      ? { width: 116, height: 116, borderRadius: 58 }
+      : { width: 132, height: 160, borderRadius: 24 };
+  return (
+    <View style={styles.photoWrap}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={hint}
+        onPress={() => {
+          haptics.tap();
+          onPress();
+        }}
+        style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
+      >
+        <View
+          style={[
+            styles.photo,
+            size,
+            { backgroundColor: c.paperSunk, borderColor: c.rule },
+          ]}
+        >
+          {uri ? (
+            <Image source={{ uri }} style={styles.photoImg} />
+          ) : (
+            <View style={styles.photoEmpty}>
+              <NosePrint
+                seed={5}
+                size={84}
+                color={c.inkFaint}
+                rings={6}
+                draw={false}
+              />
+            </View>
+          )}
+        </View>
+        <View
+          style={[
+            styles.photoBadge,
+            { backgroundColor: c.trufa, borderColor: c.paper },
+          ]}
+        >
+          <MaterialCommunityIcons
+            name={uri ? "pencil" : "camera-plus-outline"}
+            size={18}
+            color={c.onTrufa}
+          />
+        </View>
+      </Pressable>
+      <Mono color={c.inkMuted}>{hint.toUpperCase()}</Mono>
+    </View>
+  );
+};
+
+/**
+ * Frame for editing screens: top bar, serif title, scrolling body and a
+ * footer of actions that stays above the keyboard.
+ */
+export const FormScaffold = ({
+  caption,
+  title,
+  subtitle,
+  onBack,
+  children,
+  footer,
+  top,
+  modal,
+  backIcon,
+}: {
+  modal?: boolean;
+  backIcon?: IconName;
+  /** Mono text in the top bar. */
+  caption?: string;
+  title: string;
+  subtitle?: string;
+  onBack: () => void;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+  /** Sits between the top bar and the title (progress, etc.). */
+  top?: React.ReactNode;
+}) => {
+  const { c } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      style={[styles.screen, { backgroundColor: c.paper }]}
+    >
+      <TopBar
+        title={caption}
+        onBack={onBack}
+        modal={modal}
+        backIcon={backIcon}
+      />
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.formScroll}
+      >
+        {top}
+        <Text
+          accessibilityRole="header"
+          style={[styles.formTitle, { color: c.ink }]}
+        >
+          {title}
+        </Text>
+        {!!subtitle && (
+          <Text style={[styles.formSub, { color: c.inkMuted }]}>
+            {subtitle}
+          </Text>
+        )}
+        <View style={styles.formBody}>{children}</View>
+      </ScrollView>
+      {footer && (
+        <View
+          style={[
+            styles.formFooter,
+            {
+              borderColor: c.rule,
+              backgroundColor: c.paper,
+              paddingBottom: Math.max(insets.bottom, 16),
+            },
+          ]}
+        >
+          {footer}
+        </View>
+      )}
+    </KeyboardAvoidingView>
+  );
+};
+
 const styles = StyleSheet.create({
   field: { gap: 8 },
   fieldBox: {
@@ -369,6 +640,71 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
+  },
+  fieldBoxMulti: {
+    height: undefined,
+    minHeight: 120,
+    alignItems: "flex-start",
+    paddingVertical: 12,
+  },
+  fieldInputMulti: { height: undefined, minHeight: 92 },
+  segRow: { flexDirection: "row", gap: 8 },
+  seg: {
+    flex: 1,
+    height: 52,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  segText: { fontFamily: fonts.bodySemiBold, fontSize: 15 },
+  check: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 44,
+  },
+  checkBox: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkText: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 15 },
+  photoWrap: { alignItems: "center", gap: 10 },
+  photo: { overflow: "hidden", borderWidth: 1.5 },
+  photoImg: { width: "100%", height: "100%" },
+  photoEmpty: { flex: 1, alignItems: "center", justifyContent: "center" },
+  photoBadge: {
+    position: "absolute",
+    right: -6,
+    bottom: -6,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 3,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  formScroll: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 32 },
+  formTitle: { fontFamily: fonts.display, fontSize: 34, lineHeight: 40 },
+  formSub: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    lineHeight: 22,
+    marginTop: 8,
+  },
+  formBody: { marginTop: 28, gap: 20 },
+  formFooter: {
+    flexDirection: "row",
+    gap: 10,
+    paddingHorizontal: 24,
+    paddingTop: 14,
+    borderTopWidth: 1,
   },
   fieldInput: {
     flex: 1,

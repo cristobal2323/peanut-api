@@ -13,7 +13,9 @@ import {
 import { Text } from "react-native-paper";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, fonts, spacing, radii } from "../theme";
+import { colors, fonts, palettes, spacing, radii } from "../theme";
+
+const L = palettes.light;
 
 export type SelectOption = {
   id: string;
@@ -60,7 +62,8 @@ export function SearchableSelect({
     return options.filter((o) => o.label.toLowerCase().includes(q));
   }, [options, query]);
 
-  const resolvedLabel = valueLabel ?? options.find((o) => o.id === value)?.label;
+  const resolvedLabel =
+    valueLabel ?? options.find((o) => o.id === value)?.label;
 
   const handleSelect = (opt: SelectOption) => {
     onChange(opt.id, opt);
@@ -72,7 +75,7 @@ export function SearchableSelect({
     <View style={[styles.wrap, containerStyle]}>
       {label && (
         <Text style={styles.label}>
-          {label}
+          {label.toUpperCase()}
           {required && <Text style={styles.required}> *</Text>}
         </Text>
       )}
@@ -200,7 +203,7 @@ export function SearchableSelect({
                         <MaterialCommunityIcons
                           name="check"
                           size={20}
-                          color={colors.primary}
+                          color={L.trufaDeep}
                         />
                       )}
                     </Pressable>
@@ -217,12 +220,13 @@ export function SearchableSelect({
 
 const styles = StyleSheet.create({
   wrap: {
-    gap: spacing.xs + 2,
+    gap: 8,
   },
   label: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.onSurface,
+    fontFamily: fonts.mono,
+    fontSize: 10,
+    letterSpacing: 1.4,
+    color: L.inkMuted,
   },
   required: {
     color: colors.error,
@@ -231,24 +235,24 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
-    height: 50,
+    height: 56,
     paddingHorizontal: spacing.md,
-    backgroundColor: colors.surfaceContainerLow,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: "transparent",
+    backgroundColor: L.paperRaised,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: L.rule,
   },
   triggerError: {
     borderColor: colors.error,
   },
   triggerText: {
     flex: 1,
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.onSurface,
+    fontFamily: fonts.bodyMedium,
+    fontSize: 16,
+    color: L.ink,
   },
   triggerPlaceholder: {
-    color: colors.textMuted,
+    color: L.inkFaint,
   },
   errorText: {
     fontFamily: fonts.body,
@@ -261,9 +265,9 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheet: {
-    backgroundColor: "#ffffff",
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
+    backgroundColor: L.paper,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     maxHeight: "85%",
     paddingTop: spacing.sm,
   },
@@ -285,8 +289,8 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.outlineVariant,
   },
   modalTitle: {
-    fontFamily: fonts.heading,
-    fontSize: 16,
+    fontFamily: fonts.display,
+    fontSize: 24,
     color: colors.onSurface,
   },
   searchBox: {
@@ -296,9 +300,11 @@ const styles = StyleSheet.create({
     marginHorizontal: spacing.lg,
     marginTop: spacing.md,
     paddingHorizontal: spacing.md,
-    height: 44,
-    backgroundColor: colors.surfaceContainerLow,
-    borderRadius: radii.md,
+    height: 48,
+    backgroundColor: L.paperRaised,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: L.rule,
   },
   searchInput: {
     flex: 1,
@@ -320,7 +326,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
   },
   rowSelected: {
-    backgroundColor: colors.primaryContainer,
+    backgroundColor: L.paperSunk,
   },
   rowPressed: {
     backgroundColor: colors.surfaceContainerLow,
@@ -331,7 +337,7 @@ const styles = StyleSheet.create({
     color: colors.onSurface,
   },
   rowLabelSelected: {
-    color: colors.onPrimaryContainer,
+    color: L.ink,
     fontFamily: fonts.bodySemiBold,
   },
   rowHint: {
