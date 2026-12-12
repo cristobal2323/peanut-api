@@ -1,10 +1,11 @@
 import { HttpException, HttpStatus, Injectable } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import type { SignOptions } from "jsonwebtoken";
-import { UserRole } from "@prisma/client";
+import { eq } from "drizzle-orm";
 import * as bcrypt from "bcrypt";
 import * as crypto from "crypto";
-import { PrismaService } from "../prisma/prisma.service";
+import { Database, InjectDb, UserRole } from "../db";
+import { notificationSettings, user as userTable } from "../db/schema";
 import { MailService } from "../mail/mail.service";
 import { SignupDto } from "./dto/signup.dto";
 import { LoginDto } from "./dto/login.dto";
@@ -17,10 +18,14 @@ export class UsersService {
     (process.env.JWT_EXPIRES_IN as SignOptions["expiresIn"]) || "7d";
 
   constructor(
-    private readonly prisma: PrismaService,
+    @InjectDb() private readonly db: Database,
     private readonly jwtService: JwtService,
     private readonly mailService: MailService
   ) {}
+
+  private findByEmail(email: string) {
+    return this.db.query.user.findFirst({ where: eq(userTable.email, email) });
+  }
 
   private sanitizeUser<T extends { passwordHash?: string }>(user: T) {
     // Hide sensitive password hash before returning outward
@@ -52,9 +57,7 @@ export class UsersService {
   }
 
   async signup(payload: SignupDto, lang?: string) {
-    const existing = await this.prisma.user.findUnique({
-      where: { email: payload.email },
-    });
+    const existing = await this.findByEmail(payload.email);
     if (existing) {
       throw new HttpException(t(lang, "EMAIL_REGISTERED"), HttpStatus.CONFLICT);
     }
@@ -62,25 +65,24 @@ export class UsersService {
     const passwordHash = await bcrypt.hash(payload.password, 10);
     const role = (payload.role as UserRole | undefined) ?? UserRole.OWNER;
 
-    const user = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.user.create({
-        data: {
+    const user = await this.db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(userTable)
+        .values({
           name: payload.name,
           email: payload.email,
           phone: payload.phone,
           passwordHash,
           role,
-        },
-      });
+        })
+        .returning();
 
-      await tx.notificationSettings.create({
-        data: {
-          userId: created.id,
-          pushEnabled: true,
-          emailEnabled: true,
-          smsEnabled: false,
-          lostAlertsRadiusKm: 5,
-        },
+      await tx.insert(notificationSettings).values({
+        userId: created.id,
+        pushEnabled: true,
+        emailEnabled: true,
+        smsEnabled: false,
+        lostAlertsRadiusKm: 5,
       });
 
       return created;
@@ -90,9 +92,7 @@ export class UsersService {
   }
 
   async login(payload: LoginDto, lang?: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { email: payload.email },
-    });
+    const user = await this.findByEmail(payload.email);
 
     if (!user) {
       throw new HttpException(
@@ -120,11 +120,9 @@ export class UsersService {
   }
 
   async getById(id: string, lang?: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id },
-      include: {
-        dogs: true,
-      },
+    const user = await this.db.query.user.findFirst({
+      where: eq(userTable.id, id),
+      with: { dogs: true },
     });
     if (!user) {
       throw new HttpException(t(lang, "USER_NOT_FOUND"), HttpStatus.NOT_FOUND);
@@ -133,9 +131,7 @@ export class UsersService {
   }
 
   async recoverPassword(payload: RecoverPasswordDto, lang?: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { email: payload.email },
-    });
+    const user = await this.findByEmail(payload.email);
 
     if (!user) {
       throw new HttpException(t(lang, "USER_NOT_FOUND"), HttpStatus.NOT_FOUND);
@@ -144,10 +140,10 @@ export class UsersService {
     const newPassword = crypto.randomBytes(4).toString("hex");
     const passwordHash = await bcrypt.hash(newPassword, 10);
 
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: { passwordHash },
-    });
+    await this.db
+      .update(userTable)
+      .set({ passwordHash })
+      .where(eq(userTable.id, user.id));
 
     await this.mailService.sendPasswordReset(
       user.email,
@@ -163,8 +159,8 @@ export class UsersService {
       const payload = await this.jwtService.verifyAsync(refreshToken, {
         secret: process.env.JWT_SECRET || "dev-secret"
       });
-      const user = await this.prisma.user.findUnique({
-        where: { id: payload.sub }
+      const user = await this.db.query.user.findFirst({
+        where: eq(userTable.id, payload.sub),
       });
       if (!user) {
         throw new HttpException(t(lang, "USER_NOT_FOUND"), HttpStatus.NOT_FOUND);

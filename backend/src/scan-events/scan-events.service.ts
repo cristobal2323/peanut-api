@@ -1,32 +1,38 @@
 import { Injectable } from '@nestjs/common';
-import { ScanMode, ScanStatus } from '@prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
+import { eq } from 'drizzle-orm';
+import { Database, InjectDb, ScanMode, ScanStatus, Tx } from '../db';
+import { identificationResult, location, media, scanEvent } from '../db/schema';
 import { BiometricsService } from '../biometrics/biometrics.service';
 import { CreateScanEventDto } from './dto/create-scan-event.dto';
-
-const scanInclude = {
-  image: true,
-  location: true,
-  results: {
-    orderBy: { rank: 'asc' as const },
-    include: {
-      candidateDog: {
-        include: {
-          breed: true,
-          color: true,
-          owner: { select: { id: true, name: true, phone: true } },
-        },
-      },
-    },
-  },
-};
 
 @Injectable()
 export class ScanEventsService {
   constructor(
-    private readonly prisma: PrismaService,
+    @InjectDb() private readonly db: Database,
     private readonly biometrics: BiometricsService,
   ) {}
+
+  private findWithRelations(db: Database | Tx, id: string) {
+    return db.query.scanEvent.findFirst({
+      where: eq(scanEvent.id, id),
+      with: {
+        image: true,
+        location: true,
+        results: {
+          orderBy: (r, { asc }) => asc(r.rank),
+          with: {
+            candidateDog: {
+              with: {
+                breed: true,
+                color: true,
+                owner: { columns: { id: true, name: true, phone: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+  }
 
   async create(payload: CreateScanEventDto, userId?: string, lang?: string) {
     // La trufa se procesa antes de guardar nada: si la imagen o TrufaNet fallan no queda un escaneo huérfano.
@@ -39,28 +45,33 @@ export class ScanEventsService {
     // Sin un modelo entrenado (línea base) nunca se declara coincidencia: solo se listan candidatos.
     const matched = !!nose && nose.trained && !!best && best.score >= nose.threshold;
 
-    const scan = await this.prisma.$transaction(async (tx) => {
-      const media = await tx.media.create({
-        data: {
+    const scan = await this.db.transaction(async (tx) => {
+      const [image] = await tx
+        .insert(media)
+        .values({
           url: payload.imageUrl,
           type: 'image',
           source: 'scan',
           createdByUserId: userId,
-        },
-      });
-      const location =
+        })
+        .returning({ id: media.id });
+      const loc =
         payload.latitude !== undefined && payload.longitude !== undefined
-          ? await tx.location.create({
-              data: { latitude: payload.latitude, longitude: payload.longitude },
-            })
+          ? (
+              await tx
+                .insert(location)
+                .values({ latitude: payload.latitude, longitude: payload.longitude })
+                .returning({ id: location.id })
+            )[0]
           : null;
 
-      return tx.scanEvent.create({
-        data: {
+      const [created] = await tx
+        .insert(scanEvent)
+        .values({
           userId,
           mode: payload.mode,
-          imageId: media.id,
-          locationId: location?.id,
+          imageId: image.id,
+          locationId: loc?.id,
           // APPEARANCE aún no tiene modelo: queda pendiente.
           status: nose
             ? matched
@@ -69,16 +80,21 @@ export class ScanEventsService {
             : ScanStatus.PENDING,
           dogId: matched ? best.dogId : null,
           matchScore: best?.score ?? null,
-          results: {
-            create: candidates.map((candidate, index) => ({
-              candidateDogId: candidate.dogId,
-              score: candidate.score,
-              rank: index + 1,
-            })),
-          },
-        },
-        include: scanInclude,
-      });
+        })
+        .returning({ id: scanEvent.id });
+
+      if (candidates.length) {
+        await tx.insert(identificationResult).values(
+          candidates.map((candidate, index) => ({
+            scanEventId: created.id,
+            candidateDogId: candidate.dogId,
+            score: candidate.score,
+            rank: index + 1,
+          })),
+        );
+      }
+
+      return (await this.findWithRelations(tx, created.id))!;
     });
 
     return {
@@ -90,9 +106,7 @@ export class ScanEventsService {
   }
 
   async getById(id: string) {
-    return this.prisma.scanEvent.findUnique({
-      where: { id },
-      include: scanInclude,
-    });
+    // Sin resultado se responde vacío, como hasta ahora.
+    return (await this.findWithRelations(this.db, id)) ?? null;
   }
 }

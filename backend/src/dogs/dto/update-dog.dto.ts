@@ -7,7 +7,7 @@ import {
   IsUrl,
   IsUUID,
 } from 'class-validator';
-import { DogSex, DogSize } from '@prisma/client';
+import { DogSex, DogSize } from '../../db/enums';
 
 export class UpdateDogDto {
   @IsOptional()

@@ -1,7 +1,8 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
-import { LostReportStatus, Prisma } from '@prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
+import { and, eq, inArray, SQL } from 'drizzle-orm';
+import { containsInsensitive, Database, InjectDb, LostReportStatus } from '../db';
+import { locationCondition } from '../db/geo';
+import { dog, location, lostReport } from '../db/schema';
 import { CreateLostReportDto } from './dto/create-lost-report.dto';
 import {
   ListPublicLostReportsDto,
@@ -11,31 +12,36 @@ import { t } from '../i18n/messages';
 import {
   LOST_REPORT_CREATED,
   LOST_REPORT_STATUS_CHANGED,
-  LostReportCreatedEvent,
-  LostReportStatusChangedEvent,
-} from '../notifications/events/notification.events';
+  LostReportCreatedJob,
+  LostReportStatusChangedJob,
+} from '../queue/jobs';
+import { QueueService } from '../queue/queue.service';
 
-type Tx = Prisma.TransactionClient;
+const DOG_WITH_CATALOG = { with: { breed: true, color: true } } as const;
+const OWNER_PUBLIC = { columns: { id: true, name: true } } as const;
 
 @Injectable()
 export class LostReportsService {
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly eventEmitter: EventEmitter2,
+    @InjectDb() private readonly db: Database,
+    private readonly queue: QueueService,
   ) {}
 
   async create(ownerId: string, payload: CreateLostReportDto, lang?: string) {
-    const result = await this.prisma.$transaction(async (tx: Tx) => {
-      const dog = await tx.dog.findUnique({ where: { id: payload.dogId } });
-      if (!dog) {
+    return this.db.transaction(async (tx) => {
+      const found = await tx.query.dog.findFirst({ where: eq(dog.id, payload.dogId) });
+      if (!found) {
         throw new HttpException(t(lang, 'DOG_NOT_FOUND'), HttpStatus.NOT_FOUND);
       }
-      if (dog.ownerId !== ownerId) {
+      if (found.ownerId !== ownerId) {
         throw new HttpException(t(lang, 'OWNER_MISMATCH_FOR_DOG'), HttpStatus.FORBIDDEN);
       }
 
-      const existingActive = await tx.lostReport.findFirst({
-        where: { dogId: payload.dogId, status: LostReportStatus.ACTIVE },
+      const existingActive = await tx.query.lostReport.findFirst({
+        where: and(
+          eq(lostReport.dogId, payload.dogId),
+          eq(lostReport.status, LostReportStatus.ACTIVE),
+        ),
       });
       if (existingActive) {
         throw new HttpException(t(lang, 'LOST_REPORT_ALREADY_ACTIVE'), HttpStatus.CONFLICT);
@@ -43,20 +49,22 @@ export class LostReportsService {
 
       let lastSeenLocationId: string | undefined;
       if (payload.lastSeenLatitude !== undefined && payload.lastSeenLongitude !== undefined) {
-        const loc = await tx.location.create({
-          data: {
+        const [loc] = await tx
+          .insert(location)
+          .values({
             latitude: payload.lastSeenLatitude,
             longitude: payload.lastSeenLongitude,
             addressText: payload.lastSeenAddress,
-          },
-        });
+          })
+          .returning({ id: location.id });
         lastSeenLocationId = loc.id;
       }
 
       const lastSeenAt = payload.lastSeenAt ? new Date(payload.lastSeenAt) : new Date();
 
-      const report = await tx.lostReport.create({
-        data: {
+      const [created] = await tx
+        .insert(lostReport)
+        .values({
           dogId: payload.dogId,
           ownerId,
           description: payload.description,
@@ -64,62 +72,57 @@ export class LostReportsService {
           lastSeenAt,
           status: LostReportStatus.ACTIVE,
           rewardOffered: payload.rewardOffered,
-        },
-        include: {
-          dog: true,
-          lastSeenLocation: true,
-        },
+        })
+        .returning({ id: lostReport.id });
+
+      // Igual que antes: la respuesta lleva el perro tal como estaba antes de marcarlo como perdido.
+      const report = await tx.query.lostReport.findFirst({
+        where: eq(lostReport.id, created.id),
+        with: { dog: true, lastSeenLocation: true },
       });
 
-      await tx.dog.update({
-        where: { id: payload.dogId },
-        data: { lostStatus: true, lostSince: lastSeenAt },
-      });
+      await tx
+        .update(dog)
+        .set({ lostStatus: true, lostSince: lastSeenAt })
+        .where(eq(dog.id, payload.dogId));
 
-      return report;
+      // El aviso a los vecinos se encola en esta misma transacción.
+      const loc = report!.lastSeenLocation;
+      if (loc) {
+        await this.queue.enqueue<LostReportCreatedJob>(
+          LOST_REPORT_CREATED,
+          {
+            lostReportId: created.id,
+            ownerId,
+            dogName: report!.dog?.name ?? 'Perro',
+            latitude: loc.latitude,
+            longitude: loc.longitude,
+          },
+          tx,
+        );
+      }
+
+      return report!;
     });
-
-    const loc = result.lastSeenLocation;
-    if (loc) {
-      this.eventEmitter.emit(
-        LOST_REPORT_CREATED,
-        new LostReportCreatedEvent(
-          result.id,
-          ownerId,
-          result.dog?.name ?? 'Perro',
-          loc.latitude,
-          loc.longitude,
-        ),
-      );
-    }
-
-    return result;
   }
 
   async listByOwner(ownerId: string, skip = 0, take = 20) {
-    const items = await this.prisma.lostReport.findMany({
-      where: { ownerId },
-      orderBy: { createdAt: 'desc' },
-      skip,
-      take,
-      include: {
-        dog: { include: { breed: true, color: true } },
-        lastSeenLocation: true,
-      },
+    const items = await this.db.query.lostReport.findMany({
+      where: eq(lostReport.ownerId, ownerId),
+      orderBy: (lr, { desc }) => desc(lr.createdAt),
+      offset: skip,
+      limit: take,
+      with: { dog: DOG_WITH_CATALOG, lastSeenLocation: true },
     });
     const nextCursor = items.length === take ? skip + take : null;
     return { items, nextCursor };
   }
 
   async getActive() {
-    return this.prisma.lostReport.findMany({
-      where: { status: LostReportStatus.ACTIVE },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        dog: { include: { breed: true, color: true } },
-        owner: { select: { id: true, name: true } },
-        lastSeenLocation: true,
-      },
+    return this.db.query.lostReport.findMany({
+      where: eq(lostReport.status, LostReportStatus.ACTIVE),
+      orderBy: (lr, { desc }) => desc(lr.createdAt),
+      with: { dog: DOG_WITH_CATALOG, owner: OWNER_PUBLIC, lastSeenLocation: true },
     });
   }
 
@@ -127,101 +130,53 @@ export class LostReportsService {
     const skip = filter.skip ?? 0;
     const take = filter.take ?? 20;
 
-    const statusIn =
+    const statusIn: LostReportStatus[] =
       filter.status === PublicStatusFilter.ACTIVE
         ? [LostReportStatus.ACTIVE]
         : filter.status === PublicStatusFilter.RESOLVED
           ? [LostReportStatus.RESOLVED]
           : [LostReportStatus.ACTIVE, LostReportStatus.RESOLVED];
 
-    const dogFilter: Prisma.DogWhereInput = {};
+    const dogConditions: SQL[] = [];
     if (filter.breedIds && filter.breedIds.length) {
-      dogFilter.breedId = { in: filter.breedIds };
+      dogConditions.push(inArray(dog.breedId, filter.breedIds));
     } else if (filter.breedId) {
-      dogFilter.breedId = filter.breedId;
+      dogConditions.push(eq(dog.breedId, filter.breedId));
     }
     if (filter.colorIds && filter.colorIds.length) {
-      dogFilter.colorId = { in: filter.colorIds };
+      dogConditions.push(inArray(dog.colorId, filter.colorIds));
     } else if (filter.colorId) {
-      dogFilter.colorId = filter.colorId;
+      dogConditions.push(eq(dog.colorId, filter.colorId));
     }
 
-    let locationFilter: Prisma.LocationWhereInput | undefined;
-    let requireLocation = false;
+    const geo = locationCondition(filter);
+    const { search, since } = filter;
+    const dogsWhere = (condition: SQL | undefined) =>
+      this.db.select({ id: dog.id }).from(dog).where(condition);
 
-    if (
-      filter.minLat !== undefined &&
-      filter.maxLat !== undefined &&
-      filter.minLng !== undefined &&
-      filter.maxLng !== undefined
-    ) {
-      const latRange = { gte: filter.minLat, lte: filter.maxLat };
-      if (filter.minLng <= filter.maxLng) {
-        locationFilter = {
-          latitude: latRange,
-          longitude: { gte: filter.minLng, lte: filter.maxLng },
-        };
-      } else {
-        locationFilter = {
-          latitude: latRange,
-          OR: [
-            { longitude: { gte: filter.minLng, lte: 180 } },
-            { longitude: { gte: -180, lte: filter.maxLng } },
-          ],
-        };
-      }
-      requireLocation = true;
-    } else if (
-      filter.maxKm !== undefined &&
-      filter.lat !== undefined &&
-      filter.lng !== undefined
-    ) {
-      const latDeg = filter.maxKm / 111;
-      const lngDeg =
-        filter.maxKm / (111 * Math.cos((filter.lat * Math.PI) / 180));
-      locationFilter = {
-        latitude: { gte: filter.lat - latDeg, lte: filter.lat + latDeg },
-        longitude: { gte: filter.lng - lngDeg, lte: filter.lng + lngDeg },
-      };
-      requireLocation = true;
-    }
-
-    const where: Prisma.LostReportWhereInput = {
-      status: { in: statusIn },
-      ...(Object.keys(dogFilter).length ? { dog: { is: dogFilter } } : {}),
-      ...(requireLocation
-        ? {
-            lastSeenLocationId: { not: null },
-            lastSeenLocation: { is: locationFilter },
-          }
-        : {}),
-      ...(filter.since ? { createdAt: { gte: new Date(filter.since) } } : {}),
-      ...(filter.search
-        ? {
-            OR: [
-              {
-                dog: {
-                  is: {
-                    name: { contains: filter.search, mode: 'insensitive' },
-                  },
-                },
-              },
-              { description: { contains: filter.search, mode: 'insensitive' } },
-            ],
-          }
-        : {}),
-    };
-
-    const items = await this.prisma.lostReport.findMany({
-      where,
-      orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
-      skip,
-      take,
-      include: {
-        dog: { include: { breed: true, color: true } },
-        owner: { select: { id: true, name: true } },
-        lastSeenLocation: true,
-      },
+    const items = await this.db.query.lostReport.findMany({
+      where: (lr, { and, or, gte, inArray }) =>
+        and(
+          inArray(lr.status, statusIn),
+          dogConditions.length ? inArray(lr.dogId, dogsWhere(and(...dogConditions))) : undefined,
+          geo
+            ? inArray(
+                lr.lastSeenLocationId,
+                this.db.select({ id: location.id }).from(location).where(geo),
+              )
+            : undefined,
+          since ? gte(lr.createdAt, new Date(since)) : undefined,
+          search
+            ? or(
+                inArray(lr.dogId, dogsWhere(containsInsensitive(dog.name, search))),
+                containsInsensitive(lr.description, search),
+              )
+            : undefined,
+        ),
+      orderBy: (lr, { asc, desc }) => [asc(lr.status), desc(lr.createdAt)],
+      offset: skip,
+      limit: take,
+      with: { dog: DOG_WITH_CATALOG, owner: OWNER_PUBLIC, lastSeenLocation: true },
     });
 
     const nextCursor = items.length === take ? skip + take : null;
@@ -229,17 +184,17 @@ export class LostReportsService {
   }
 
   async getById(id: string, lang?: string) {
-    const report = await this.prisma.lostReport.findUnique({
-      where: { id },
-      include: {
-        dog: { include: { breed: true, color: true } },
-        owner: { select: { id: true, name: true, email: true, phone: true } },
+    const report = await this.db.query.lostReport.findFirst({
+      where: eq(lostReport.id, id),
+      with: {
+        dog: DOG_WITH_CATALOG,
+        owner: { columns: { id: true, name: true, email: true, phone: true } },
         lastSeenLocation: true,
         sightings: {
-          include: {
+          with: {
             location: true,
             image: true,
-            user: { select: { id: true, name: true } },
+            user: { columns: { id: true, name: true } },
           },
         },
       },
@@ -264,7 +219,7 @@ export class LostReportsService {
     nextStatus: LostReportStatus,
     lang?: string,
   ) {
-    const report = await this.prisma.lostReport.findUnique({ where: { id } });
+    const report = await this.db.query.lostReport.findFirst({ where: eq(lostReport.id, id) });
     if (!report) {
       throw new HttpException(t(lang, 'LOST_REPORT_NOT_FOUND'), HttpStatus.NOT_FOUND);
     }
@@ -275,32 +230,28 @@ export class LostReportsService {
       throw new HttpException(t(lang, 'LOST_REPORT_NOT_ACTIVE'), HttpStatus.BAD_REQUEST);
     }
 
-    const result = await this.prisma.$transaction(async (tx: Tx) => {
-      const updated = await tx.lostReport.update({
-        where: { id },
-        data: { status: nextStatus },
-        include: {
-          dog: true,
-          lastSeenLocation: true,
+    return this.db.transaction(async (tx) => {
+      await tx.update(lostReport).set({ status: nextStatus }).where(eq(lostReport.id, id));
+      // Igual que antes: la respuesta lleva el perro tal como estaba antes de quitarle la marca de perdido.
+      const updated = await tx.query.lostReport.findFirst({
+        where: eq(lostReport.id, id),
+        with: { dog: true, lastSeenLocation: true },
+      });
+      await tx
+        .update(dog)
+        .set({ lostStatus: false, lostSince: null })
+        .where(eq(dog.id, report.dogId));
+      await this.queue.enqueue<LostReportStatusChangedJob>(
+        LOST_REPORT_STATUS_CHANGED,
+        {
+          lostReportId: id,
+          dogId: report.dogId,
+          ownerId: report.ownerId,
+          newStatus: nextStatus as 'RESOLVED' | 'CANCELLED',
         },
-      });
-      await tx.dog.update({
-        where: { id: report.dogId },
-        data: { lostStatus: false, lostSince: null },
-      });
-      return updated;
+        tx,
+      );
+      return updated!;
     });
-
-    this.eventEmitter.emit(
-      LOST_REPORT_STATUS_CHANGED,
-      new LostReportStatusChangedEvent(
-        id,
-        report.dogId,
-        report.ownerId,
-        nextStatus as 'RESOLVED' | 'CANCELLED',
-      ),
-    );
-
-    return result;
   }
 }

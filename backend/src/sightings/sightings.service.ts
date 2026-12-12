@@ -1,139 +1,114 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
-import { Prisma, SightingStatus } from '@prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
+import { eq } from 'drizzle-orm';
+import { Database, InjectDb, SightingStatus } from '../db';
+import { locationCondition } from '../db/geo';
+import { location, media, sighting } from '../db/schema';
 import { CreateSightingDto } from './dto/create-sighting.dto';
 import {
   ListPublicSightingsDto,
   PublicSightingStatusFilter,
 } from './dto/list-public-sightings.dto';
-import {
-  SIGHTING_CREATED,
-  SightingCreatedEvent,
-} from '../notifications/events/notification.events';
+import { SIGHTING_CREATED, SightingCreatedJob } from '../queue/jobs';
+import { QueueService } from '../queue/queue.service';
 
-const SIGHTING_INCLUDE = {
+const SIGHTING_WITH = {
   location: true,
   image: true,
-  user: { select: { id: true, name: true } },
-  dog: { include: { breed: true, color: true } },
+  user: { columns: { id: true, name: true } },
+  dog: { with: { breed: true, color: true } },
 } as const;
 
 @Injectable()
 export class SightingsService {
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly eventEmitter: EventEmitter2,
+    @InjectDb() private readonly db: Database,
+    private readonly queue: QueueService,
   ) {}
 
+  private findWithRelations(id: string) {
+    return this.db.query.sighting.findFirst({ where: eq(sighting.id, id), with: SIGHTING_WITH });
+  }
+
   async create(userId: string, payload: CreateSightingDto) {
-    const location = await this.prisma.location.create({
-      data: {
-        latitude: payload.latitude,
-        longitude: payload.longitude,
-        addressText: payload.addressText,
-      },
-    });
-
-    const media = payload.imageUrl
-      ? await this.prisma.media.create({
-          data: {
-            url: payload.imageUrl,
-            type: 'image',
-            source: 'user_upload',
-            createdByUserId: userId,
-          },
+    // Ubicación, foto, avistamiento y aviso al dueño se guardan juntos o no se guarda nada.
+    const id = await this.db.transaction(async (tx) => {
+      const [loc] = await tx
+        .insert(location)
+        .values({
+          latitude: payload.latitude,
+          longitude: payload.longitude,
+          addressText: payload.addressText,
         })
-      : null;
+        .returning({ id: location.id });
 
-    const sighting = await this.prisma.sighting.create({
-      data: {
-        userId,
-        dogId: payload.dogId,
-        lostReportId: payload.lostReportId,
-        locationId: location.id,
-        imageId: media?.id,
-        notes: payload.notes,
-      },
-      include: SIGHTING_INCLUDE,
+      const image = payload.imageUrl
+        ? (
+            await tx
+              .insert(media)
+              .values({
+                url: payload.imageUrl,
+                type: 'image',
+                source: 'user_upload',
+                createdByUserId: userId,
+              })
+              .returning({ id: media.id })
+          )[0]
+        : null;
+
+      const [created] = await tx
+        .insert(sighting)
+        .values({
+          userId,
+          dogId: payload.dogId,
+          lostReportId: payload.lostReportId,
+          locationId: loc.id,
+          imageId: image?.id,
+          notes: payload.notes,
+        })
+        .returning({ id: sighting.id });
+
+      if (payload.lostReportId) {
+        await this.queue.enqueue<SightingCreatedJob>(
+          SIGHTING_CREATED,
+          { sightingId: created.id, lostReportId: payload.lostReportId, reporterUserId: userId },
+          tx,
+        );
+      }
+
+      return created.id;
     });
 
-    this.eventEmitter.emit(
-      SIGHTING_CREATED,
-      new SightingCreatedEvent(
-        sighting.id,
-        payload.lostReportId ?? null,
-        userId,
-      ),
-    );
-
-    return sighting;
+    return this.findWithRelations(id);
   }
 
   async listPublic(filter: ListPublicSightingsDto = {}) {
     const skip = filter.skip ?? 0;
     const take = filter.take ?? 20;
 
-    let locationFilter: Prisma.LocationWhereInput | undefined;
-    let requireLocation = false;
+    const geo = locationCondition(filter);
+    const { since } = filter;
 
-    if (
-      filter.minLat !== undefined &&
-      filter.maxLat !== undefined &&
-      filter.minLng !== undefined &&
-      filter.maxLng !== undefined
-    ) {
-      const latRange = { gte: filter.minLat, lte: filter.maxLat };
-      if (filter.minLng <= filter.maxLng) {
-        locationFilter = {
-          latitude: latRange,
-          longitude: { gte: filter.minLng, lte: filter.maxLng },
-        };
-      } else {
-        locationFilter = {
-          latitude: latRange,
-          OR: [
-            { longitude: { gte: filter.minLng, lte: 180 } },
-            { longitude: { gte: -180, lte: filter.maxLng } },
-          ],
-        };
-      }
-      requireLocation = true;
-    } else if (
-      filter.maxKm !== undefined &&
-      filter.lat !== undefined &&
-      filter.lng !== undefined
-    ) {
-      const latDeg = filter.maxKm / 111;
-      const lngDeg =
-        filter.maxKm / (111 * Math.cos((filter.lat * Math.PI) / 180));
-      locationFilter = {
-        latitude: { gte: filter.lat - latDeg, lte: filter.lat + latDeg },
-        longitude: { gte: filter.lng - lngDeg, lte: filter.lng + lngDeg },
-      };
-      requireLocation = true;
-    }
-
-    const statusIn =
+    const statusIn: SightingStatus[] =
       filter.status === PublicSightingStatusFilter.ACTIVE
         ? [SightingStatus.ACTIVE]
         : filter.status === PublicSightingStatusFilter.FOUND
           ? [SightingStatus.FOUND]
           : [SightingStatus.ACTIVE, SightingStatus.FOUND];
 
-    const where: Prisma.SightingWhereInput = {
-      lostReportId: null,
-      status: { in: statusIn },
-      ...(requireLocation ? { location: { is: locationFilter } } : {}),
-      ...(filter.since ? { createdAt: { gte: new Date(filter.since) } } : {}),
-    };
-
-    const items = await this.prisma.sighting.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      skip,
-      take,
-      include: SIGHTING_INCLUDE,
+    const items = await this.db.query.sighting.findMany({
+      where: (s, { and, gte, inArray, isNull }) =>
+        and(
+          isNull(s.lostReportId),
+          inArray(s.status, statusIn),
+          geo
+            ? inArray(s.locationId, this.db.select({ id: location.id }).from(location).where(geo))
+            : undefined,
+          since ? gte(s.createdAt, new Date(since)) : undefined,
+        ),
+      orderBy: (s, { desc }) => desc(s.createdAt),
+      offset: skip,
+      limit: take,
+      with: SIGHTING_WITH,
     });
 
     const nextCursor = items.length === take ? skip + take : null;
@@ -148,45 +123,38 @@ export class SightingsService {
     return this.changeStatus(id, userId, SightingStatus.CLOSED);
   }
 
-  private async changeStatus(
-    id: string,
-    userId: string,
-    nextStatus: SightingStatus,
-  ) {
-    const sighting = await this.prisma.sighting.findUnique({ where: { id } });
-    if (!sighting) {
+  private async changeStatus(id: string, userId: string, nextStatus: SightingStatus) {
+    const found = await this.db.query.sighting.findFirst({ where: eq(sighting.id, id) });
+    if (!found) {
       throw new HttpException('Sighting not found', HttpStatus.NOT_FOUND);
     }
-    if (sighting.userId !== userId) {
+    if (found.userId !== userId) {
       throw new HttpException('Not authorized', HttpStatus.FORBIDDEN);
     }
-    if (sighting.status !== SightingStatus.ACTIVE) {
+    if (found.status !== SightingStatus.ACTIVE) {
       throw new HttpException('Sighting is not active', HttpStatus.BAD_REQUEST);
     }
-    return this.prisma.sighting.update({
-      where: { id },
-      data: { status: nextStatus },
-      include: SIGHTING_INCLUDE,
-    });
+    await this.db.update(sighting).set({ status: nextStatus }).where(eq(sighting.id, id));
+    return this.findWithRelations(id);
   }
 
   async listMine(userId: string, skip = 0, take = 20) {
-    const items = await this.prisma.sighting.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      skip,
-      take,
-      include: SIGHTING_INCLUDE,
+    const items = await this.db.query.sighting.findMany({
+      where: eq(sighting.userId, userId),
+      orderBy: (s, { desc }) => desc(s.createdAt),
+      offset: skip,
+      limit: take,
+      with: SIGHTING_WITH,
     });
     const nextCursor = items.length === take ? skip + take : null;
     return { items, nextCursor };
   }
 
   async listByLostReport(lostReportId: string) {
-    return this.prisma.sighting.findMany({
-      where: { lostReportId },
-      orderBy: { createdAt: 'desc' },
-      include: SIGHTING_INCLUDE,
+    return this.db.query.sighting.findMany({
+      where: eq(sighting.lostReportId, lostReportId),
+      orderBy: (s, { desc }) => desc(s.createdAt),
+      with: SIGHTING_WITH,
     });
   }
 }
