@@ -1,7 +1,7 @@
 import React from "react";
 import { View, StyleSheet, ViewStyle } from "react-native";
 import { Text } from "react-native-paper";
-import { colors, fonts } from "../theme";
+import { fonts, useAppTheme, type Palette } from "../theme";
 
 export type StatusVariant = "safe" | "lost" | "found" | "match" | "sighting";
 export type StatusSize = "sm" | "md" | "lg";
@@ -15,38 +15,45 @@ type Props = {
 
 const VARIANT_STYLES: Record<
   StatusVariant,
-  { bg: string; fg: string; defaultLabel: string }
+  { fg: keyof Palette; defaultLabel: string }
 > = {
-  safe: { bg: colors.tertiary, fg: "#ffffff", defaultLabel: "Seguro" },
-  lost: { bg: colors.error, fg: "#ffffff", defaultLabel: "Perdido" },
-  found: { bg: colors.secondary, fg: "#ffffff", defaultLabel: "Encontrado" },
-  match: { bg: colors.accentPurple, fg: "#ffffff", defaultLabel: "Coincidencia" },
-  sighting: { bg: colors.accentAmber, fg: "#ffffff", defaultLabel: "Avistado" },
+  safe: { fg: "safe", defaultLabel: "Seguro" },
+  lost: { fg: "lost", defaultLabel: "Perdido" },
+  found: { fg: "found", defaultLabel: "Encontrado" },
+  match: { fg: "trufaDeep", defaultLabel: "Coincidencia" },
+  sighting: { fg: "trufaDeep", defaultLabel: "Avistado" },
 };
 
-const SIZE_STYLES: Record<StatusSize, { paddingV: number; paddingH: number; fontSize: number }> = {
-  sm: { paddingV: 3, paddingH: 8, fontSize: 11 },
-  md: { paddingV: 4, paddingH: 10, fontSize: 12 },
-  lg: { paddingV: 6, paddingH: 14, fontSize: 13 },
+const SIZE_STYLES: Record<
+  StatusSize,
+  { paddingV: number; paddingH: number; fontSize: number }
+> = {
+  sm: { paddingV: 3, paddingH: 7, fontSize: 9 },
+  md: { paddingV: 4, paddingH: 9, fontSize: 10 },
+  lg: { paddingV: 5, paddingH: 11, fontSize: 11 },
 };
 
+/** Status as a small ink stamp: outlined, mono, uppercase, on paper. */
 export function StatusBadge({ variant, size = "md", label, style }: Props) {
+  const { c } = useAppTheme();
   const v = VARIANT_STYLES[variant];
+  const fg = c[v.fg];
   const s = SIZE_STYLES[size];
   return (
     <View
       style={[
         styles.badge,
         {
-          backgroundColor: v.bg,
+          borderColor: fg,
+          backgroundColor: c.paperRaised,
           paddingVertical: s.paddingV,
           paddingHorizontal: s.paddingH,
         },
         style,
       ]}
     >
-      <Text style={[styles.text, { color: v.fg, fontSize: s.fontSize }]}>
-        {label ?? v.defaultLabel}
+      <Text style={[styles.text, { color: fg, fontSize: s.fontSize }]}>
+        {(label ?? v.defaultLabel).toUpperCase()}
       </Text>
     </View>
   );
@@ -54,10 +61,12 @@ export function StatusBadge({ variant, size = "md", label, style }: Props) {
 
 const styles = StyleSheet.create({
   badge: {
-    borderRadius: 100,
+    borderRadius: 6,
+    borderWidth: 1.5,
     alignSelf: "flex-start",
   },
   text: {
-    fontFamily: fonts.bodySemiBold,
+    fontFamily: fonts.monoMedium,
+    letterSpacing: 1.4,
   },
 });

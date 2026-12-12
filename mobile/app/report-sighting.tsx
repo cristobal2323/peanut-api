@@ -1,29 +1,29 @@
-import React, { useState, useEffect } from "react";
-import {
-  View,
-  StyleSheet,
-  ScrollView,
-  Pressable,
-  Image,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-} from "react-native";
-import { Text } from "react-native-paper";
+import React, { useState } from "react";
+import { View, StyleSheet, Pressable, Alert, Text } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import * as Location from "expo-location";
 import * as ImagePicker from "expo-image-picker";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { ScreenHeader } from "../src/components/ScreenHeader";
-import { FormField } from "../src/components/FormField";
-import { InfoTip } from "../src/components/InfoTip";
+import Animated, {
+  FadeInDown,
+  useReducedMotion,
+} from "react-native-reanimated";
+import {
+  Button,
+  Field,
+  FieldLabel,
+  FormNote,
+  FormScaffold,
+  Mono,
+  PhotoSlot,
+} from "../src/components/passport";
 import {
   LocationPickerField,
   LocationValue,
 } from "../src/components/LocationPickerField";
 import { LocationSearchField } from "../src/components/LocationSearchField";
-import { spacing, colors, fonts, radii } from "../src/theme";
+import { fonts, useAppTheme } from "../src/theme";
 import { sightingsApi } from "../src/api/sightings";
 import { uploadDogPhoto } from "../src/lib/supabase";
 import { useAuthStore } from "../src/store/auth";
@@ -32,6 +32,8 @@ import { queryKeys } from "../src/lib/queryClient";
 export default function ReportSightingScreen() {
   const router = useRouter();
   const qc = useQueryClient();
+  const { c } = useAppTheme();
+  const reduced = useReducedMotion();
   const user = useAuthStore((s) => s.user);
   const { reportId } = useLocalSearchParams<{ reportId?: string }>();
 
@@ -49,7 +51,7 @@ export default function ReportSightingScreen() {
       if (status !== "granted") {
         Alert.alert(
           "Permiso denegado",
-          "Activa la ubicación en los ajustes del dispositivo."
+          "Activa la ubicación en los ajustes del dispositivo.",
         );
         return;
       }
@@ -121,10 +123,7 @@ export default function ReportSightingScreen() {
         qc.invalidateQueries({ queryKey: queryKeys.lostReport(reportId) });
       }
 
-      Alert.alert(
-        "Avistamiento enviado",
-        "Gracias por ayudar a la comunidad."
-      );
+      Alert.alert("Avistamiento enviado", "Gracias por ayudar a la comunidad.");
       router.back();
     } catch {
       setError("No pudimos enviar el reporte");
@@ -133,91 +132,105 @@ export default function ReportSightingScreen() {
     }
   };
 
-  return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <ScreenHeader title="Reportar avistamiento" />
+  const enter = (delay: number) =>
+    reduced ? undefined : FadeInDown.delay(delay).springify().damping(18);
 
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-      >
-        <InfoTip
-          tone="orange"
-          emoji="👀"
-          title="Ayuda a una familia"
-          body="Tu reporte aparecerá en la búsqueda y notificará al dueño en tiempo real."
+  const orDivider = (
+    <View style={styles.orDivider}>
+      <View style={[styles.orLine, { backgroundColor: c.rule }]} />
+      <Mono color={c.inkFaint}>O</Mono>
+      <View style={[styles.orLine, { backgroundColor: c.rule }]} />
+    </View>
+  );
+
+  return (
+    <FormScaffold
+      modal
+      backIcon="close"
+      caption="Ayuda a una familia"
+      title="Reportar avistamiento"
+      subtitle="Tu reporte aparecerá en la búsqueda y notificará al dueño en tiempo real."
+      onBack={() => {
+        if (router.canGoBack()) router.back();
+      }}
+      footer={
+        <Button
+          label={submitting ? "Enviando..." : "Enviar reporte"}
+          icon="send"
+          onPress={submit}
+          loading={submitting}
+          style={styles.footerButton}
+        />
+      }
+    >
+      <Animated.View entering={enter(0)} style={styles.group}>
+        <PhotoSlot
+          uri={photo ?? undefined}
+          onPress={pickPhoto}
+          hint="Subir foto *"
         />
 
-        <Pressable style={styles.photoBtn} onPress={pickPhoto}>
-          {photo ? (
-            <Image source={{ uri: photo }} style={styles.photoImg} />
-          ) : (
-            <View style={styles.photoEmpty}>
-              <MaterialCommunityIcons
-                name="camera-plus"
-                size={32}
-                color={colors.primary}
-              />
-              <Text style={styles.photoLabel}>Subir foto *</Text>
-            </View>
-          )}
-        </Pressable>
-
-        <FormField
+        <Field
           label="¿Qué viste?"
           required
           placeholder="Ej. Lo vi cerca del parque, parecía perdido y asustado..."
           multiline
           numberOfLines={5}
+          autoCapitalize="sentences"
           value={comment}
           onChangeText={setComment}
         />
+      </Animated.View>
 
-        {/* Location section */}
-        <Text style={styles.sectionLabel}>¿Dónde lo viste? *</Text>
+      {/* Location section */}
+      <Animated.View entering={enter(80)} style={styles.group}>
+        <View style={styles.locHead}>
+          <FieldLabel label="¿Dónde lo viste?" required />
 
-        <Pressable
-          style={[
-            styles.currentLocBtn,
-            location && styles.currentLocBtnActive,
-          ]}
-          onPress={useCurrentLocation}
-          disabled={detectingLocation}
-        >
-          <MaterialCommunityIcons
-            name="crosshairs-gps"
-            size={20}
-            color={location ? colors.tertiary : colors.primary}
-          />
-          <Text
-            style={[
-              styles.currentLocText,
-              location && styles.currentLocTextActive,
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Usar mi ubicación actual"
+            accessibilityState={{
+              disabled: detectingLocation,
+              busy: detectingLocation,
+            }}
+            style={({ pressed }) => [
+              styles.currentLocBtn,
+              {
+                backgroundColor: c.paperRaised,
+                borderColor: location ? c.safe : c.rule,
+                opacity: pressed || detectingLocation ? 0.6 : 1,
+              },
             ]}
+            onPress={useCurrentLocation}
+            disabled={detectingLocation}
           >
-            {detectingLocation
-              ? "Detectando..."
-              : location?.address
-                ? location.address
-                : "Usar mi ubicación actual"}
-          </Text>
-          {location && (
             <MaterialCommunityIcons
-              name="check-circle"
-              size={18}
-              color={colors.tertiary}
+              name="crosshairs-gps"
+              size={20}
+              color={location ? c.safe : c.trufaDeep}
             />
-          )}
-        </Pressable>
-
-        <View style={styles.orDivider}>
-          <View style={styles.orLine} />
-          <Text style={styles.orText}>o</Text>
-          <View style={styles.orLine} />
+            <Text
+              style={[styles.currentLocText, { color: c.ink }]}
+              numberOfLines={2}
+            >
+              {detectingLocation
+                ? "Detectando..."
+                : location?.address
+                  ? location.address
+                  : "Usar mi ubicación actual"}
+            </Text>
+            {location && (
+              <MaterialCommunityIcons
+                name="check-circle"
+                size={18}
+                color={c.safe}
+              />
+            )}
+          </Pressable>
         </View>
+
+        {orDivider}
 
         <LocationPickerField
           label="Seleccionar en el mapa"
@@ -226,11 +239,7 @@ export default function ReportSightingScreen() {
           onChange={setLocation}
         />
 
-        <View style={styles.orDivider}>
-          <View style={styles.orLine} />
-          <Text style={styles.orText}>o</Text>
-          <View style={styles.orLine} />
-        </View>
+        {orDivider}
 
         <LocationSearchField
           label="Buscar dirección"
@@ -259,127 +268,44 @@ export default function ReportSightingScreen() {
           placeholder="Ej: Parque Forestal, Santiago"
         />
 
-        {error && <Text style={styles.error}>{error}</Text>}
-      </ScrollView>
-
-      <View style={styles.footer}>
-        <Pressable
-          style={[styles.btnPrimary, submitting && styles.btnDisabled]}
-          onPress={submit}
-          disabled={submitting}
-        >
-          <MaterialCommunityIcons name="send" size={18} color="#ffffff" />
-          <Text style={styles.btnPrimaryText}>
-            {submitting ? "Enviando..." : "Enviar reporte"}
-          </Text>
-        </Pressable>
-      </View>
-    </KeyboardAvoidingView>
+        {error && <FormNote message={error} />}
+      </Animated.View>
+    </FormScaffold>
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
-    padding: spacing.lg,
-    gap: spacing.md,
-    paddingBottom: spacing.xxl,
+  footerButton: {
+    flex: 1,
   },
-  photoBtn: {
-    height: 180,
-    borderRadius: radii.lg,
-    backgroundColor: colors.surfaceContainerLow,
-    borderWidth: 2,
-    borderStyle: "dashed",
-    borderColor: colors.primaryFixed,
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
+  group: {
+    gap: 20,
   },
-  photoImg: {
-    width: "100%",
-    height: "100%",
-  },
-  photoEmpty: {
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  photoLabel: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.primary,
-  },
-  sectionLabel: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.onSurface,
-    marginTop: spacing.sm,
+  locHead: {
+    gap: 8,
   },
   currentLocBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.sm,
-    paddingVertical: 14,
-    paddingHorizontal: spacing.md,
-    backgroundColor: colors.surfaceContainerLow,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.outlineVariant,
-  },
-  currentLocBtnActive: {
-    backgroundColor: colors.tertiaryContainer,
-    borderColor: colors.tertiary,
+    gap: 10,
+    minHeight: 56,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    borderWidth: 1.5,
   },
   currentLocText: {
     flex: 1,
     fontFamily: fonts.bodyMedium,
-    fontSize: 14,
-    color: colors.primary,
-  },
-  currentLocTextActive: {
-    color: colors.tertiary,
+    fontSize: 16,
   },
   orDivider: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.md,
-    marginVertical: spacing.xs,
+    gap: 12,
   },
   orLine: {
     flex: 1,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.outlineVariant,
-  },
-  orText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.textMuted,
-  },
-  error: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.error,
-  },
-  footer: {
-    padding: spacing.lg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.outlineVariant,
-    backgroundColor: colors.background,
-  },
-  btnPrimary: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-    backgroundColor: colors.primary,
-    paddingVertical: 16,
-    borderRadius: radii.md,
-  },
-  btnDisabled: {
-    opacity: 0.5,
-  },
-  btnPrimaryText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 16,
-    color: "#ffffff",
+    height: 1,
   },
 });

@@ -1,7 +1,7 @@
 import React, { ReactNode } from "react";
 import { View, StyleSheet, ViewStyle, Pressable } from "react-native";
 import { Text } from "react-native-paper";
-import { colors, fonts, spacing, radii, cardShadow } from "../theme";
+import { fonts, spacing, useAppTheme } from "../theme";
 
 type Props = {
   children: ReactNode;
@@ -20,14 +20,25 @@ export function SectionCard({
   style,
   padding = spacing.lg,
 }: Props) {
+  const { c } = useAppTheme();
   return (
-    <View style={[styles.card, { padding }, style]}>
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: c.paperRaised, borderColor: c.rule, padding },
+        style,
+      ]}
+    >
       {title && (
         <View style={styles.header}>
-          <Text style={styles.title}>{title}</Text>
+          <Text style={[styles.title, { color: c.trufaDeep }]}>
+            {title.toUpperCase()}
+          </Text>
           {rightLabel && (
             <Pressable onPress={onRightPress}>
-              <Text style={styles.rightLabel}>{rightLabel}</Text>
+              <Text style={[styles.rightLabel, { color: c.ink }]}>
+                {rightLabel}
+              </Text>
             </Pressable>
           )}
         </View>
@@ -39,9 +50,8 @@ export function SectionCard({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.surfaceContainerLowest,
-    borderRadius: radii.lg,
-    ...cardShadow,
+    borderRadius: 22,
+    borderWidth: 1,
   },
   header: {
     flexDirection: "row",
@@ -50,13 +60,13 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   title: {
-    fontFamily: fonts.heading,
-    fontSize: 17,
-    color: colors.onSurface,
+    fontFamily: fonts.mono,
+    fontSize: 10,
+    letterSpacing: 1.4,
   },
   rightLabel: {
     fontFamily: fonts.bodySemiBold,
     fontSize: 13,
-    color: colors.primary,
+    textDecorationLine: "underline",
   },
 });

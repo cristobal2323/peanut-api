@@ -9,23 +9,36 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  Text,
 } from "react-native";
-import { Text } from "react-native-paper";
 import { useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import Animated, { FadeInRight, FadeOutLeft } from "react-native-reanimated";
-import { ScreenHeader } from "../src/components/ScreenHeader";
-import { StepProgress } from "../src/components/StepProgress";
+import Animated, {
+  FadeInRight,
+  useAnimatedStyle,
+  useReducedMotion,
+  withSpring,
+} from "react-native-reanimated";
+import {
+  Button,
+  Field,
+  FormScaffold,
+  Mono,
+  PhotoSlot,
+  TopBar,
+} from "../src/components/passport";
+import type { IconName } from "../src/components/passport";
 import { CameraGuideOverlay } from "../src/components/CameraGuideOverlay";
-import { FormField } from "../src/components/FormField";
 import { InfoTip } from "../src/components/InfoTip";
 import {
   LocationPickerField,
   LocationValue,
 } from "../src/components/LocationPickerField";
 import { LocationSearchField } from "../src/components/LocationSearchField";
-import { colors, fonts, spacing, radii } from "../src/theme";
+import { fonts, springs, useAppTheme } from "../src/theme";
 import { sightingsApi } from "../src/api/sightings";
 import { uploadDogPhoto } from "../src/lib/supabase";
 import { useAuthStore } from "../src/store/auth";
@@ -34,6 +47,36 @@ import { useQueryClient } from "@tanstack/react-query";
 
 const STEPS = ["Foto", "Trufa", "Ubicación", "Publicar"];
 const TOTAL = STEPS.length;
+
+/** Progress segment: filled up to the current step, the current one is wider. */
+const StepBar = ({
+  filled,
+  active,
+  onInk,
+}: {
+  filled: boolean;
+  active: boolean;
+  onInk: boolean;
+}) => {
+  const { c } = useAppTheme();
+  const reduced = useReducedMotion();
+  const style = useAnimatedStyle(() => ({
+    flex: reduced
+      ? active
+        ? 3
+        : 1
+      : withSpring(active ? 3 : 1, springs.snappy),
+  }));
+  return (
+    <Animated.View
+      style={[
+        styles.stepBar,
+        { backgroundColor: filled ? c.trufa : onInk ? c.panelRule : c.rule },
+        style,
+      ]}
+    />
+  );
+};
 
 export default function FoundDogScreen() {
   const router = useRouter();
@@ -44,7 +87,9 @@ export default function FoundDogScreen() {
   const [photo, setPhoto] = useState<string | null>(null);
   const [noseScanned, setNoseScanned] = useState(false);
   const [scanning, setScanning] = useState(false);
-  const [location, setLocation] = useState<LocationValue | undefined>(undefined);
+  const [location, setLocation] = useState<LocationValue | undefined>(
+    undefined,
+  );
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -102,7 +147,7 @@ export default function FoundDogScreen() {
 
       Alert.alert(
         "Reporte publicado",
-        "Tu hallazgo ya está visible para la comunidad."
+        "Tu hallazgo ya está visible para la comunidad.",
       );
       router.replace("/(tabs)/feed");
     } catch (e: any) {
@@ -117,533 +162,451 @@ export default function FoundDogScreen() {
     else router.back();
   };
 
-  return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+  const { c } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
+  const entering = reduced ? undefined : FadeInRight.springify().damping(20);
+  const onInk = step === 2;
+
+  const progress = (
+    <View
+      style={styles.progress}
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={`Paso ${step} de ${TOTAL}: ${STEPS[step - 1]}`}
     >
-      <ScreenHeader title="Encontré un perro" onBack={goBack} />
-
-      <View style={styles.progressWrap}>
-        <StepProgress
-          variant="stepped"
-          current={step}
-          total={TOTAL}
-          labels={STEPS}
-        />
+      <View style={styles.stepBars}>
+        {STEPS.map((label, i) => (
+          <StepBar
+            key={label}
+            filled={i < step}
+            active={i === step - 1}
+            onInk={onInk}
+          />
+        ))}
       </View>
+      <Mono color={onInk ? c.onPanelMuted : c.inkMuted}>
+        {`PASO ${step} DE ${TOTAL} · ${STEPS[step - 1].toUpperCase()}`}
+      </Mono>
+    </View>
+  );
 
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-      >
-        {step === 1 && (
-          <Animated.View
-            entering={FadeInRight.duration(300)}
-            exiting={FadeOutLeft.duration(150)}
-            style={styles.stepWrap}
-          >
-            <Text style={styles.stepTitle}>Sube una foto</Text>
-            <Text style={styles.stepSub}>
-              Una foto clara ayuda a identificar al perro más rápido
-            </Text>
-
-            <Pressable style={styles.dropZone} onPress={pickPhoto}>
-              {photo ? (
-                <Image source={{ uri: photo }} style={styles.dropImage} />
-              ) : (
-                <View style={styles.dropEmpty}>
-                  <View style={styles.dropIconWrap}>
-                    <MaterialCommunityIcons name="camera-plus" size={40} color={colors.primary} />
-                  </View>
-                  <Text style={styles.dropTitle}>Toca para subir</Text>
-                  <Text style={styles.dropSub}>JPG, PNG hasta 5MB</Text>
-                </View>
-              )}
-            </Pressable>
-
-            <InfoTip
-              tone="orange"
-              emoji="📸"
-              title="Tips para una buena foto"
-              body="Captura al perro de cuerpo completo, con buena luz y un ángulo claro de su cara."
-            />
-          </Animated.View>
-        )}
-
-        {step === 2 && (
-          <Animated.View
-            entering={FadeInRight.duration(300)}
-            exiting={FadeOutLeft.duration(150)}
-            style={styles.stepWrap}
-          >
-            <Text style={styles.stepTitle}>Escanea su trufa</Text>
-            <Text style={styles.stepSub}>
-              Si el perro está calmado, escanear su nariz aumenta la precisión
-            </Text>
-
-            <View style={styles.scanCard}>
-              <CameraGuideOverlay size={180} color={colors.primary} />
-              {scanning && (
-                <View style={styles.scanningOverlay}>
-                  <ActivityIndicator color="#ffffff" size="large" />
-                </View>
-              )}
-              {noseScanned && !scanning && (
-                <View style={styles.scanDoneOverlay}>
-                  <View style={styles.scanDoneCheck}>
-                    <MaterialCommunityIcons name="check" size={36} color="#ffffff" />
-                  </View>
-                </View>
-              )}
-            </View>
-
-            <Pressable
-              style={[styles.btnPrimary, noseScanned && styles.btnSuccess]}
-              onPress={simulateScan}
-              disabled={scanning || noseScanned}
-            >
-              <MaterialCommunityIcons
-                name={noseScanned ? "check-circle" : "line-scan"}
-                size={18}
-                color="#ffffff"
-              />
-              <Text style={styles.btnPrimaryText}>
-                {noseScanned ? "Trufa escaneada" : scanning ? "Escaneando..." : "Escanear trufa"}
-              </Text>
-            </Pressable>
-
-            <Pressable onPress={() => setStep(3)} style={styles.skipBtn}>
-              <Text style={styles.skipText}>Omitir este paso</Text>
-            </Pressable>
-          </Animated.View>
-        )}
-
-        {step === 3 && (
-          <Animated.View
-            entering={FadeInRight.duration(300)}
-            exiting={FadeOutLeft.duration(150)}
-            style={styles.stepWrap}
-          >
-            <Text style={styles.stepTitle}>¿Dónde lo encontraste?</Text>
-            <Text style={styles.stepSub}>
-              Esta información ayuda a notificar a la familia más cercana
-            </Text>
-
-            <LocationPickerField
-              label="Seleccionar en el mapa"
-              placeholder="Toca para abrir el mapa"
-              value={location}
-              onChange={setLocation}
-            />
-
-            <View style={styles.orDivider}>
-              <View style={styles.orLine} />
-              <Text style={styles.orText}>o</Text>
-              <View style={styles.orLine} />
-            </View>
-
-            <LocationSearchField
-              label="Buscar dirección"
-              value={
-                location
-                  ? {
-                      name:
-                        location.address ??
-                        `${location.latitude.toFixed(4)}, ${location.longitude.toFixed(4)}`,
-                      latitude: location.latitude,
-                      longitude: location.longitude,
-                    }
-                  : null
-              }
-              onChange={(loc) => {
-                if (loc) {
-                  setLocation({
-                    latitude: loc.latitude,
-                    longitude: loc.longitude,
-                    address: loc.name,
-                  });
-                } else {
-                  setLocation(undefined);
-                }
-              }}
-              placeholder="Ej: Parque Forestal, Santiago"
-            />
-
-            <FormField
-              label="Comentario (opcional)"
-              placeholder="Estado del perro, comportamiento, dónde lo dejarás, etc."
-              multiline
-              numberOfLines={4}
-              value={comment}
-              onChangeText={setComment}
-            />
-          </Animated.View>
-        )}
-
-        {step === 4 && (
-          <Animated.View
-            entering={FadeInRight.duration(300)}
-            exiting={FadeOutLeft.duration(150)}
-            style={styles.stepWrap}
-          >
-            <Text style={styles.stepTitle}>Listo para publicar</Text>
-            <Text style={styles.stepSub}>
-              Revisa los datos y publica para activar la búsqueda
-            </Text>
-
-            <View style={styles.summaryCard}>
-              {photo && <Image source={{ uri: photo }} style={styles.summaryPhoto} />}
-              <View style={{ flex: 1 }}>
-                <SummaryItem
-                  icon="image"
-                  label="Foto"
-                  ok={!!photo}
-                />
-                <SummaryItem
-                  icon="line-scan"
-                  label="Trufa escaneada"
-                  ok={noseScanned}
-                />
-                <SummaryItem
-                  icon="map-marker"
-                  label="Ubicación"
-                  ok={!!location}
-                />
-              </View>
-            </View>
-
-            {submitting && (
-              <View style={styles.searchingBox}>
-                <ActivityIndicator color={colors.primary} />
-                <Text style={styles.searchingText}>Buscando coincidencias...</Text>
-              </View>
-            )}
-
-            <InfoTip
-              tone="purple"
-              emoji="✨"
-              title="¿Qué pasará?"
-              body={
-                noseScanned
-                  ? "Compararemos la trufa con todos los perros registrados. Si hay coincidencia, te avisaremos al instante."
-                  : "Tu reporte aparecerá en la comunidad y notificaremos a usuarios cercanos."
-              }
-            />
-          </Animated.View>
-        )}
-      </ScrollView>
-
-      <View style={styles.footer}>
-        {step > 1 && (
-          <Pressable style={styles.btnGhostBtn} onPress={goBack}>
-            <Text style={styles.btnGhostBtnText}>Atrás</Text>
-          </Pressable>
-        )}
-        <Pressable
-          style={[
-            styles.btnContinue,
-            step === TOTAL && noseScanned && styles.btnContinuePurple,
-            (!canContinue || submitting) && styles.btnDisabled,
-          ]}
-          onPress={goNext}
-          disabled={!canContinue || submitting}
-        >
-          <Text style={styles.btnContinueText}>
-            {submitting
-              ? "Procesando..."
-              : step === TOTAL
+  const footer = (
+    <>
+      {step > 1 && (
+        <Button
+          label="Atrás"
+          variant={onInk ? "onInk" : "outline"}
+          onPress={goBack}
+        />
+      )}
+      <Button
+        label={
+          submitting
+            ? "Procesando..."
+            : step === TOTAL
               ? noseScanned
                 ? "Buscar coincidencia"
                 : "Publicar como encontrado"
-              : "Continuar"}
+              : "Continuar"
+        }
+        icon={
+          submitting
+            ? undefined
+            : step === TOTAL
+              ? noseScanned
+                ? "magnify"
+                : "send"
+              : "arrow-right"
+        }
+        variant={onInk || step === TOTAL ? "accent" : "action"}
+        onPress={goNext}
+        loading={submitting}
+        disabled={!canContinue || submitting}
+        style={styles.flex}
+      />
+    </>
+  );
+
+  // The capture step sits on ink, like the scanner screens.
+  if (step === 2) {
+    return (
+      <KeyboardAvoidingView
+        style={[styles.flex, { backgroundColor: c.panel }]}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <StatusBar style="light" />
+        <TopBar title="Encontré un perro" onBack={goBack} color={c.onPanel} />
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.inkScroll}
+        >
+          {progress}
+          <Text
+            accessibilityRole="header"
+            style={[styles.inkTitle, { color: c.onPanel }]}
+          >
+            Escanea su <Text style={styles.inkTitleItalic}>trufa</Text>
           </Text>
-          {!submitting && (
-            <MaterialCommunityIcons
-              name={
-                step === TOTAL
-                  ? noseScanned
-                    ? "magnify"
-                    : "send"
-                  : "arrow-right"
+          <Text style={[styles.inkSub, { color: c.onPanelMuted }]}>
+            Si el perro está calmado, escanear su nariz aumenta la precisión
+          </Text>
+
+          <Animated.View key="step-2" entering={entering} style={styles.step}>
+            <View
+              style={[
+                styles.stage,
+                {
+                  backgroundColor: c.panelRaised,
+                  borderColor: c.panelRule,
+                },
+              ]}
+            >
+              <CameraGuideOverlay size={180} color={c.trufa} />
+              {scanning && (
+                <View style={styles.stageOverlay}>
+                  <View style={styles.stageDim} />
+                  <ActivityIndicator color={c.trufa} size="large" />
+                </View>
+              )}
+              {noseScanned && !scanning && (
+                <View style={styles.stageOverlay}>
+                  <View
+                    style={[styles.stageCheck, { backgroundColor: c.safe }]}
+                  >
+                    <MaterialCommunityIcons
+                      name="check"
+                      size={36}
+                      color="#FFFFFF"
+                    />
+                  </View>
+                </View>
+              )}
+            </View>
+
+            <Mono color={c.onPanelMuted} style={styles.stageCaption}>
+              {noseScanned
+                ? "ESCANEO COMPLETO"
+                : "CENTRA LA NARIZ EN EL CÍRCULO"}
+            </Mono>
+
+            <Button
+              label={
+                noseScanned
+                  ? "Trufa escaneada"
+                  : scanning
+                    ? "Escaneando..."
+                    : "Escanear trufa"
               }
-              size={18}
-              color="#ffffff"
+              icon={noseScanned ? "check-circle" : "line-scan"}
+              variant={noseScanned ? "safe" : "accent"}
+              onPress={simulateScan}
+              loading={scanning}
+              disabled={scanning || noseScanned}
             />
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Omitir este paso"
+              onPress={() => setStep(3)}
+              style={({ pressed }) => [
+                styles.skip,
+                { opacity: pressed ? 0.6 : 1 },
+              ]}
+            >
+              <Text style={[styles.skipText, { color: c.onPanelMuted }]}>
+                Omitir este paso
+              </Text>
+            </Pressable>
+          </Animated.View>
+        </ScrollView>
+        <View
+          style={[
+            styles.inkFooter,
+            {
+              borderColor: c.panelRule,
+              backgroundColor: c.panel,
+              paddingBottom: Math.max(insets.bottom, 16),
+            },
+          ]}
+        >
+          {footer}
+        </View>
+      </KeyboardAvoidingView>
+    );
+  }
+
+  return (
+    <FormScaffold
+      caption="Encontré un perro"
+      title={
+        step === 1
+          ? "Sube una foto"
+          : step === 3
+            ? "¿Dónde lo encontraste?"
+            : "Listo para publicar"
+      }
+      subtitle={
+        step === 1
+          ? "Una foto clara ayuda a identificar al perro más rápido"
+          : step === 3
+            ? "Esta información ayuda a notificar a la familia más cercana"
+            : "Revisa los datos y publica para activar la búsqueda"
+      }
+      onBack={goBack}
+      top={progress}
+      footer={footer}
+    >
+      {step === 1 && (
+        <Animated.View key="step-1" entering={entering} style={styles.step}>
+          <View style={styles.photoBlock}>
+            <PhotoSlot
+              uri={photo ?? undefined}
+              onPress={pickPhoto}
+              hint="Toca para subir"
+            />
+            <Mono color={c.inkFaint}>JPG, PNG HASTA 5MB</Mono>
+          </View>
+
+          <InfoTip
+            tone="orange"
+            emoji="📸"
+            title="Tips para una buena foto"
+            body="Captura al perro de cuerpo completo, con buena luz y un ángulo claro de su cara."
+          />
+        </Animated.View>
+      )}
+
+      {step === 3 && (
+        <Animated.View key="step-3" entering={entering} style={styles.step}>
+          <LocationPickerField
+            label="Seleccionar en el mapa"
+            placeholder="Toca para abrir el mapa"
+            value={location}
+            onChange={setLocation}
+          />
+
+          <View style={styles.orDivider}>
+            <View style={[styles.orLine, { backgroundColor: c.rule }]} />
+            <Mono color={c.inkFaint}>O</Mono>
+            <View style={[styles.orLine, { backgroundColor: c.rule }]} />
+          </View>
+
+          <LocationSearchField
+            label="Buscar dirección"
+            value={
+              location
+                ? {
+                    name:
+                      location.address ??
+                      `${location.latitude.toFixed(4)}, ${location.longitude.toFixed(4)}`,
+                    latitude: location.latitude,
+                    longitude: location.longitude,
+                  }
+                : null
+            }
+            onChange={(loc) => {
+              if (loc) {
+                setLocation({
+                  latitude: loc.latitude,
+                  longitude: loc.longitude,
+                  address: loc.name,
+                });
+              } else {
+                setLocation(undefined);
+              }
+            }}
+            placeholder="Ej: Parque Forestal, Santiago"
+          />
+
+          <Field
+            label="Comentario (opcional)"
+            placeholder="Estado del perro, comportamiento, dónde lo dejarás, etc."
+            multiline
+            numberOfLines={4}
+            autoCapitalize="sentences"
+            value={comment}
+            onChangeText={setComment}
+          />
+        </Animated.View>
+      )}
+
+      {step === 4 && (
+        <Animated.View key="step-4" entering={entering} style={styles.step}>
+          <View style={styles.summary}>
+            {photo && (
+              <Image
+                source={{ uri: photo }}
+                accessibilityIgnoresInvertColors
+                style={[
+                  styles.summaryPhoto,
+                  { backgroundColor: c.paperSunk, borderColor: c.rule },
+                ]}
+              />
+            )}
+            <View style={[styles.summaryRows, { borderColor: c.rule }]}>
+              <SummaryItem icon="image" label="Foto" ok={!!photo} />
+              <SummaryItem
+                icon="line-scan"
+                label="Trufa escaneada"
+                ok={noseScanned}
+              />
+              <SummaryItem
+                icon="map-marker"
+                label="Ubicación"
+                ok={!!location}
+              />
+            </View>
+          </View>
+
+          {submitting && (
+            <View style={styles.searching} accessibilityLiveRegion="polite">
+              <ActivityIndicator color={c.trufa} />
+              <Mono color={c.trufaDeep}>BUSCANDO COINCIDENCIAS...</Mono>
+            </View>
           )}
-        </Pressable>
-      </View>
-    </KeyboardAvoidingView>
+
+          <InfoTip
+            tone="purple"
+            emoji="✨"
+            title="¿Qué pasará?"
+            body={
+              noseScanned
+                ? "Compararemos la trufa con todos los perros registrados. Si hay coincidencia, te avisaremos al instante."
+                : "Tu reporte aparecerá en la comunidad y notificaremos a usuarios cercanos."
+            }
+          />
+        </Animated.View>
+      )}
+    </FormScaffold>
   );
 }
 
+/** One line of the review: icon, label and whether it was provided. */
 function SummaryItem({
   icon,
   label,
   ok,
 }: {
-  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+  icon: IconName;
   label: string;
   ok: boolean;
 }) {
+  const { c } = useAppTheme();
   return (
-    <View style={summaryStyles.row}>
+    <View
+      style={[styles.summaryRow, { borderColor: c.rule }]}
+      accessible
+      accessibilityLabel={`${label}: ${ok ? "sí" : "no"}`}
+    >
       <MaterialCommunityIcons
         name={icon}
-        size={18}
-        color={ok ? colors.tertiary : colors.textMuted}
+        size={20}
+        color={ok ? c.ink : c.inkFaint}
       />
-      <Text
-        style={[
-          summaryStyles.label,
-          { color: ok ? colors.onSurface : colors.textMuted },
-        ]}
-      >
+      <Text style={[styles.summaryLabel, { color: ok ? c.ink : c.inkMuted }]}>
         {label}
       </Text>
-      <View
-        style={[
-          summaryStyles.dot,
-          { backgroundColor: ok ? colors.tertiary : colors.outlineVariant },
-        ]}
+      <MaterialCommunityIcons
+        name={ok ? "check" : "minus"}
+        size={18}
+        color={ok ? c.safe : c.inkFaint}
       />
     </View>
   );
 }
 
-const summaryStyles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingVertical: 6,
-  },
-  label: {
-    flex: 1,
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-});
-
 const styles = StyleSheet.create({
-  progressWrap: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  scroll: {
-    flex: 1,
-  },
-  scrollContent: {
-    padding: spacing.lg,
-    paddingBottom: spacing.xxl,
-  },
-  stepWrap: {
-    gap: spacing.lg,
-  },
-  stepTitle: {
-    fontFamily: fonts.heading,
-    fontSize: 22,
-    color: colors.onSurface,
-  },
-  stepSub: {
+  flex: { flex: 1 },
+  progress: { gap: 10, marginBottom: 22 },
+  stepBars: { flexDirection: "row", gap: 6 },
+  stepBar: { height: 4, borderRadius: 2 },
+  step: { gap: 20 },
+
+  // Ink (capture) step
+  inkScroll: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 32 },
+  inkTitle: { fontFamily: fonts.display, fontSize: 34, lineHeight: 40 },
+  inkTitleItalic: { fontFamily: fonts.displayItalic },
+  inkSub: {
     fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.textMuted,
-    marginTop: -spacing.md,
-  },
-
-  // Drop zone
-  dropZone: {
-    height: 280,
-    borderRadius: radii.lg,
-    backgroundColor: colors.surfaceContainerLow,
-    borderWidth: 2,
-    borderStyle: "dashed",
-    borderColor: colors.primaryFixed,
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dropImage: {
-    width: "100%",
-    height: "100%",
-  },
-  dropEmpty: {
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  dropIconWrap: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: colors.primaryContainer,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: spacing.sm,
-  },
-  dropTitle: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 16,
-    color: colors.onSurface,
-  },
-  dropSub: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textMuted,
-  },
-
-  // Scan card
-  scanCard: {
-    height: 280,
-    borderRadius: radii.lg,
-    backgroundColor: "#1a1a1f",
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  scanningOverlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scanDoneOverlay: {
-    ...StyleSheet.absoluteFill,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scanDoneCheck: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: colors.tertiary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  // Buttons
-  btnPrimary: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-    backgroundColor: colors.primary,
-    paddingVertical: 14,
-    borderRadius: radii.md,
-  },
-  btnSuccess: {
-    backgroundColor: colors.tertiary,
-  },
-  btnPrimaryText: {
-    fontFamily: fonts.bodySemiBold,
     fontSize: 15,
-    color: "#ffffff",
+    lineHeight: 22,
+    marginTop: 8,
+    marginBottom: 28,
   },
-  skipBtn: {
+  stage: {
+    height: 280,
+    borderRadius: 24,
+    borderWidth: 1,
     alignItems: "center",
-    paddingVertical: spacing.sm,
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  stageOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stageDim: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "#000000",
+    opacity: 0.5,
+  },
+  stageCheck: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stageCaption: { textAlign: "center", lineHeight: 16 },
+  skip: {
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
   },
   skipText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.textMuted,
-  },
-  orDivider: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    marginVertical: spacing.xs,
-  },
-  orLine: {
-    flex: 1,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.outlineVariant,
-  },
-  orText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.textMuted,
-  },
-
-  // Summary
-  summaryCard: {
-    flexDirection: "row",
-    gap: spacing.md,
-    backgroundColor: colors.surfaceContainerLowest,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    shadowColor: "#000",
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 1,
-  },
-  summaryPhoto: {
-    width: 100,
-    height: 100,
-    borderRadius: radii.md,
-    backgroundColor: colors.surfaceContainerHigh,
-  },
-  searchingBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-  },
-  searchingText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 14,
-    color: colors.primary,
-  },
-
-  // Footer
-  footer: {
-    flexDirection: "row",
-    gap: spacing.sm + 2,
-    padding: spacing.lg,
-    paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.outlineVariant,
-    backgroundColor: colors.background,
-  },
-  btnGhostBtn: {
-    paddingVertical: 14,
-    paddingHorizontal: spacing.lg,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radii.md,
-  },
-  btnGhostBtnText: {
     fontFamily: fonts.bodySemiBold,
     fontSize: 15,
-    color: colors.textMuted,
+    textDecorationLine: "underline",
   },
-  btnContinue: {
-    flex: 1,
+  inkFooter: {
+    flexDirection: "row",
+    gap: 10,
+    paddingHorizontal: 24,
+    paddingTop: 14,
+    borderTopWidth: 1,
+  },
+
+  // Paper steps
+  photoBlock: { alignItems: "center", gap: 6 },
+  orDivider: { flexDirection: "row", alignItems: "center", gap: 14 },
+  orLine: { flex: 1, height: 1 },
+  summary: { flexDirection: "row", alignItems: "flex-start", gap: 16 },
+  summaryPhoto: { width: 96, height: 116, borderRadius: 18, borderWidth: 1 },
+  summaryRows: { flex: 1, borderTopWidth: 1 },
+  summaryRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 48,
+    borderBottomWidth: 1,
+  },
+  summaryLabel: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 15 },
+  searching: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: spacing.sm,
-    backgroundColor: colors.primary,
-    paddingVertical: 14,
-    borderRadius: radii.md,
-  },
-  btnContinuePurple: {
-    backgroundColor: colors.accentPurple,
-  },
-  btnDisabled: {
-    opacity: 0.4,
-  },
-  btnContinueText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: "#ffffff",
+    gap: 12,
+    paddingVertical: 4,
   },
 });

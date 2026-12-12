@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { Text } from "react-native-paper";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { colors, fonts, spacing, radii } from "../theme";
+import { fonts, spacing, useAppTheme } from "../theme";
 
 type Props = TextInputProps & {
   label?: string;
@@ -35,23 +35,26 @@ export function FormField({
   onIconPress,
   ...inputProps
 }: Props) {
+  const { c } = useAppTheme();
   const [focused, setFocused] = useState(false);
 
   return (
     <View style={[styles.wrap, containerStyle]}>
       {label && (
-        <Text style={styles.label}>
-          {label}
-          {required && <Text style={styles.required}> *</Text>}
+        <Text style={[styles.label, { color: c.inkMuted }]}>
+          {label.toUpperCase()}
+          {required && <Text style={{ color: c.lost }}> *</Text>}
         </Text>
       )}
 
       <View
         style={[
           styles.inputBox,
+          {
+            backgroundColor: c.paperRaised,
+            borderColor: error ? c.lost : focused ? c.ink : c.rule,
+          },
           multiline && styles.inputBoxMultiline,
-          focused && styles.inputBoxFocused,
-          !!error && styles.inputBoxError,
         ]}
       >
         {icon && (
@@ -59,16 +62,18 @@ export function FormField({
             <MaterialCommunityIcons
               name={icon}
               size={20}
-              color={focused ? colors.primary : colors.textMuted}
+              color={focused ? c.ink : c.inkFaint}
             />
           </Pressable>
         )}
         <TextInput
           {...inputProps}
           multiline={multiline}
-          placeholderTextColor={colors.textMuted}
+          placeholderTextColor={c.inkFaint}
+          selectionColor={c.trufa}
           style={[
             styles.input,
+            { color: c.ink },
             multiline && styles.inputMultiline,
             inputProps.style,
           ]}
@@ -84,54 +89,43 @@ export function FormField({
         {rightAccessory}
       </View>
 
-      {error && <Text style={styles.error}>{error}</Text>}
-      {!error && helper && <Text style={styles.helper}>{helper}</Text>}
+      {error && <Text style={[styles.error, { color: c.lost }]}>{error}</Text>}
+      {!error && helper && (
+        <Text style={[styles.helper, { color: c.inkMuted }]}>{helper}</Text>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: {
-    gap: spacing.xs + 2,
+    gap: 8,
   },
   label: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.onSurface,
-  },
-  required: {
-    color: colors.error,
+    fontFamily: fonts.mono,
+    fontSize: 10,
+    letterSpacing: 1.4,
   },
   inputBox: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm + 2,
-    backgroundColor: colors.surfaceContainerLow,
-    borderRadius: radii.md,
+    borderRadius: 16,
     paddingHorizontal: spacing.md,
-    height: 50,
-    borderWidth: 1,
-    borderColor: "transparent",
+    height: 56,
+    borderWidth: 1.5,
   },
   inputBoxMultiline: {
     height: undefined,
-    minHeight: 100,
+    minHeight: 120,
     paddingTop: spacing.md,
     paddingBottom: spacing.md,
     alignItems: "flex-start",
   },
-  inputBoxFocused: {
-    borderColor: colors.primary,
-    backgroundColor: "#ffffff",
-  },
-  inputBoxError: {
-    borderColor: colors.error,
-  },
   input: {
     flex: 1,
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.onSurface,
+    fontFamily: fonts.bodyMedium,
+    fontSize: 16,
     paddingVertical: 0,
   },
   inputMultiline: {
@@ -141,11 +135,9 @@ const styles = StyleSheet.create({
   error: {
     fontFamily: fonts.body,
     fontSize: 12,
-    color: colors.error,
   },
   helper: {
     fontFamily: fonts.body,
     fontSize: 12,
-    color: colors.textMuted,
   },
 });

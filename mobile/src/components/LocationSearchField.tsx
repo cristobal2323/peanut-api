@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useMemo } from "react";
 import {
   View,
   StyleSheet,
@@ -13,7 +13,7 @@ import {
 import { Text } from "react-native-paper";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, fonts, spacing, radii } from "../theme";
+import { fonts, spacing, radii, useAppTheme, type Palette } from "../theme";
 import { searchAddresses, GeocodingResult } from "../api/geocoding";
 
 export type SelectedLocation = {
@@ -41,6 +41,8 @@ export function LocationSearchField({
   emptyLabel = "Sin resultados",
   containerStyle,
 }: Props) {
+  const { c } = useAppTheme();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<GeocodingResult[]>([]);
@@ -88,9 +90,7 @@ export function LocationSearchField({
   };
 
   const pick = (r: GeocodingResult) => {
-    const name = r.secondary
-      ? `${r.primary}, ${r.secondary}`
-      : r.primary;
+    const name = r.secondary ? `${r.primary}, ${r.secondary}` : r.primary;
     onChange({ name, latitude: r.latitude, longitude: r.longitude });
     close();
   };
@@ -103,7 +103,7 @@ export function LocationSearchField({
         <MaterialCommunityIcons
           name="map-search-outline"
           size={20}
-          color={value ? colors.primary : colors.textMuted}
+          color={value ? c.trufa : c.inkMuted}
         />
         <Text
           style={[styles.triggerText, !value && styles.triggerPlaceholder]}
@@ -122,7 +122,7 @@ export function LocationSearchField({
             <MaterialCommunityIcons
               name="close-circle"
               size={18}
-              color={colors.textMuted}
+              color={c.inkMuted}
             />
           </Pressable>
         )}
@@ -130,7 +130,7 @@ export function LocationSearchField({
           <MaterialCommunityIcons
             name="chevron-down"
             size={22}
-            color={colors.textMuted}
+            color={c.inkMuted}
           />
         )}
       </Pressable>
@@ -156,11 +156,7 @@ export function LocationSearchField({
                 {label ?? "Buscar dirección"}
               </Text>
               <Pressable onPress={close} hitSlop={8}>
-                <MaterialCommunityIcons
-                  name="close"
-                  size={22}
-                  color={colors.onSurface}
-                />
+                <MaterialCommunityIcons name="close" size={22} color={c.ink} />
               </Pressable>
             </View>
 
@@ -168,20 +164,18 @@ export function LocationSearchField({
               <MaterialCommunityIcons
                 name="magnify"
                 size={20}
-                color={colors.textMuted}
+                color={c.inkMuted}
               />
               <TextInput
                 value={query}
                 onChangeText={setQuery}
                 placeholder={searchPlaceholder}
-                placeholderTextColor={colors.textMuted}
+                placeholderTextColor={c.inkMuted}
                 style={styles.searchInput}
                 autoFocus
                 autoCorrect={false}
               />
-              {loading && (
-                <ActivityIndicator size="small" color={colors.primary} />
-              )}
+              {loading && <ActivityIndicator size="small" color={c.trufa} />}
             </View>
 
             <FlatList
@@ -211,7 +205,7 @@ export function LocationSearchField({
                   <MaterialCommunityIcons
                     name="map-marker-outline"
                     size={20}
-                    color={colors.primary}
+                    color={c.trufa}
                   />
                   <View style={styles.rowText}>
                     <Text style={styles.rowPrimary} numberOfLines={1}>
@@ -233,117 +227,120 @@ export function LocationSearchField({
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: { gap: spacing.xs + 2 },
-  label: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.onSurface,
-  },
-  trigger: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    height: 50,
-    paddingHorizontal: spacing.md,
-    backgroundColor: colors.surfaceContainerLow,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: "transparent",
-  },
-  triggerText: {
-    flex: 1,
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.onSurface,
-  },
-  triggerPlaceholder: { color: colors.textMuted },
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.45)",
-    justifyContent: "flex-end",
-  },
-  sheet: {
-    backgroundColor: "#fff",
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
-    maxHeight: "85%",
-    paddingTop: spacing.sm,
-  },
-  grabber: {
-    alignSelf: "center",
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.outlineVariant,
-    marginBottom: spacing.sm,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.outlineVariant,
-  },
-  modalTitle: {
-    fontFamily: fonts.heading,
-    fontSize: 16,
-    color: colors.onSurface,
-  },
-  searchBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    marginHorizontal: spacing.lg,
-    marginTop: spacing.md,
-    paddingHorizontal: spacing.md,
-    height: 44,
-    backgroundColor: colors.surfaceContainerLow,
-    borderRadius: radii.md,
-  },
-  searchInput: {
-    flex: 1,
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.onSurface,
-    paddingVertical: 0,
-  },
-  listContent: {
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.sm,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm + 2,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-    borderRadius: radii.md,
-  },
-  rowPressed: {
-    backgroundColor: colors.surfaceContainerLow,
-  },
-  rowText: { flex: 1 },
-  rowPrimary: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 15,
-    color: colors.onSurface,
-  },
-  rowSecondary: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  emptyWrap: {
-    paddingVertical: spacing.xl,
-    alignItems: "center",
-  },
-  emptyText: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.textMuted,
-  },
-});
+const makeStyles = (c: Palette) =>
+  StyleSheet.create({
+    wrap: { gap: spacing.xs + 2 },
+    label: {
+      fontFamily: fonts.mono,
+      fontSize: 10,
+      letterSpacing: 1.4,
+      textTransform: "uppercase",
+      color: c.inkMuted,
+    },
+    trigger: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      height: 56,
+      paddingHorizontal: spacing.md,
+      backgroundColor: c.paperRaised,
+      borderRadius: 16,
+      borderWidth: 1.5,
+      borderColor: c.rule,
+    },
+    triggerText: {
+      flex: 1,
+      fontFamily: fonts.body,
+      fontSize: 15,
+      color: c.ink,
+    },
+    triggerPlaceholder: { color: c.inkMuted },
+    backdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.45)",
+      justifyContent: "flex-end",
+    },
+    sheet: {
+      backgroundColor: c.paper,
+      borderTopLeftRadius: radii.xl,
+      borderTopRightRadius: radii.xl,
+      maxHeight: "85%",
+      paddingTop: spacing.sm,
+    },
+    grabber: {
+      alignSelf: "center",
+      width: 40,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: c.rule,
+      marginBottom: spacing.sm,
+    },
+    modalHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.md,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.rule,
+    },
+    modalTitle: {
+      fontFamily: fonts.heading,
+      fontSize: 16,
+      color: c.ink,
+    },
+    searchBox: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      marginHorizontal: spacing.lg,
+      marginTop: spacing.md,
+      paddingHorizontal: spacing.md,
+      height: 44,
+      backgroundColor: c.paperSunk,
+      borderRadius: radii.md,
+    },
+    searchInput: {
+      flex: 1,
+      fontFamily: fonts.body,
+      fontSize: 15,
+      color: c.ink,
+      paddingVertical: 0,
+    },
+    listContent: {
+      paddingVertical: spacing.sm,
+      paddingHorizontal: spacing.sm,
+    },
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm + 2,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.md,
+      borderRadius: radii.md,
+    },
+    rowPressed: {
+      backgroundColor: c.paperSunk,
+    },
+    rowText: { flex: 1 },
+    rowPrimary: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 15,
+      color: c.ink,
+    },
+    rowSecondary: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: c.inkMuted,
+      marginTop: 2,
+    },
+    emptyWrap: {
+      paddingVertical: spacing.xl,
+      alignItems: "center",
+    },
+    emptyText: {
+      fontFamily: fonts.body,
+      fontSize: 14,
+      color: c.inkMuted,
+    },
+  });

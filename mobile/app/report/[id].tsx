@@ -2,33 +2,44 @@ import React from "react";
 import {
   View,
   StyleSheet,
-  ScrollView,
   Image,
   Pressable,
   Share,
-  Dimensions,
   Linking,
   Alert,
-  ActivityIndicator,
+  Text,
 } from "react-native";
-import { Text } from "react-native-paper";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { LinearGradient } from "expo-linear-gradient";
 import MapView, { Marker } from "react-native-maps";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { ScreenHeader } from "../../src/components/ScreenHeader";
-import { SectionCard } from "../../src/components/SectionCard";
-import { IconCircle } from "../../src/components/IconCircle";
-import { StatusBadge } from "../../src/components/StatusBadge";
-import { colors, fonts, spacing, radii } from "../../src/theme";
-import { lostReportsApi, LostReportApi } from "../../src/api/lostReports";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, {
+  Extrapolation,
+  FadeInDown,
+  interpolate,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+} from "react-native-reanimated";
+import { fonts, useAppTheme } from "../../src/theme";
+import { lostReportsApi } from "../../src/api/lostReports";
 import { computeAgeYears } from "../../src/api/dogs";
 import { usePreferencesStore } from "../../src/store/preferences";
 import { queryKeys } from "../../src/lib/queryClient";
+import { haptics } from "../../src/lib/haptics";
+import {
+  Button,
+  CircleButton,
+  DataField,
+  Mono,
+  NosePrint,
+  Stamp,
+  seedFromId,
+} from "../../src/components/passport";
 
-const HERO_HEIGHT = 320;
-const { width: SCREEN_WIDTH } = Dimensions.get("window");
+const HERO_HEIGHT = 400;
 
 const sizeLabel: Record<string, Record<string, string>> = {
   es: { SMALL: "Pequeño", MEDIUM: "Mediano", LARGE: "Grande" },
@@ -46,24 +57,75 @@ function statusVariant(status: string): "lost" | "found" | "safe" {
   return "safe";
 }
 
+// Same labels the status badge showed before the redesign.
+const statusText: Record<"lost" | "found" | "safe", string> = {
+  lost: "Perdido",
+  found: "Encontrado",
+  safe: "Seguro",
+};
+
 export default function ReportDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const locale = usePreferencesStore((s) => s.locale);
+  const insets = useSafeAreaInsets();
+  const { c, mode } = useAppTheme();
+  const reduced = useReducedMotion();
+  const scrollY = useSharedValue(0);
+
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
+
+  // Parallax: the photo moves at half speed and stretches on overscroll.
+  const heroStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateY: interpolate(
+          scrollY.value,
+          [-200, 0, HERO_HEIGHT],
+          [-100, 0, HERO_HEIGHT * 0.45],
+          Extrapolation.CLAMP,
+        ),
+      },
+      {
+        scale: interpolate(
+          scrollY.value,
+          [-200, 0],
+          [1.5, 1],
+          Extrapolation.CLAMP,
+        ),
+      },
+    ],
+  }));
 
   const { data: report, isLoading } = useQuery({
     queryKey: queryKeys.lostReport(id),
     queryFn: () => lostReportsApi.getById(id),
   });
 
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+  };
+
   if (isLoading || !report) {
     return (
-      <View style={styles.center}>
-        <ScreenHeader />
-        <ActivityIndicator
-          color={colors.primary}
-          style={{ marginTop: spacing.xxl }}
-        />
+      <View style={[styles.loading, { backgroundColor: c.paper }]}>
+        <NosePrint seed={5} size={110} color={c.trufaDeep} />
+        <Mono color={c.inkFaint} style={styles.loadingText}>
+          CARGANDO REPORTE
+        </Mono>
+        <View
+          style={[styles.header, { top: insets.top + 8 }]}
+          pointerEvents="box-none"
+        >
+          <CircleButton
+            icon="arrow-left"
+            label="Volver"
+            tone="line"
+            onPress={goBack}
+          />
+        </View>
       </View>
     );
   }
@@ -75,24 +137,29 @@ export default function ReportDetailScreen() {
 
   const breedName = dog?.breed
     ? locale === "en"
-      ? dog.breed.nameEn ?? dog.breed.nameEs
+      ? (dog.breed.nameEn ?? dog.breed.nameEs)
       : dog.breed.nameEs
     : dog?.mixedBreed
-      ? locale === "es" ? "Mestizo" : "Mixed"
+      ? locale === "es"
+        ? "Mestizo"
+        : "Mixed"
       : "—";
 
   const colorName = dog?.color
     ? locale === "en"
-      ? dog.color.nameEn ?? dog.color.nameEs
+      ? (dog.color.nameEn ?? dog.color.nameEs)
       : dog.color.nameEs
     : "—";
 
   const age = computeAgeYears(dog?.birthDate);
-  const ageText = age !== undefined
-    ? age === 0
-      ? locale === "es" ? "Cachorro" : "Puppy"
-      : `${age} ${age === 1 ? (locale === "es" ? "año" : "year") : (locale === "es" ? "años" : "years")}`
-    : "—";
+  const ageText =
+    age !== undefined
+      ? age === 0
+        ? locale === "es"
+          ? "Cachorro"
+          : "Puppy"
+        : `${age} ${age === 1 ? (locale === "es" ? "año" : "year") : locale === "es" ? "años" : "years"}`
+      : "—";
 
   const heroPhoto = dog?.photoUrl;
 
@@ -112,108 +179,155 @@ export default function ReportDetailScreen() {
       return;
     }
     Linking.openURL(`tel:${phone}`).catch(() =>
-      Alert.alert("Error", "No se pudo abrir el marcador.")
+      Alert.alert("Error", "No se pudo abrir el marcador."),
     );
   };
 
+  const variant = statusVariant(report.status);
+  const statusColor =
+    variant === "lost" ? c.lost : variant === "found" ? c.found : c.safe;
+  const isActive = report.status === "ACTIVE";
+  const enter = (i: number) =>
+    reduced
+      ? undefined
+      : FadeInDown.delay(120 + i * 70)
+          .springify()
+          .damping(20)
+          .stiffness(170);
+
   return (
-    <View style={styles.screen}>
-      <ScrollView
-        contentContainerStyle={styles.content}
+    <View style={[styles.screen, { backgroundColor: c.paper }]}>
+      <Animated.ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          paddingBottom: insets.bottom + (isActive ? 124 : 32),
+        }}
       >
-        {/* Hero */}
+        {/* ── Hero ── */}
         <View style={styles.hero}>
-          {heroPhoto ? (
-            <Image source={{ uri: heroPhoto }} style={styles.heroImage} />
-          ) : (
-            <View style={[styles.heroImage, styles.heroPlaceholder]}>
-              <MaterialCommunityIcons
-                name="dog"
-                size={80}
-                color={colors.outlineVariant}
+          <Animated.View style={[StyleSheet.absoluteFill, heroStyle]}>
+            {heroPhoto ? (
+              <Image
+                source={{ uri: heroPhoto }}
+                style={styles.heroImage}
+                accessibilityLabel={dog?.name ?? "Perro"}
               />
-            </View>
-          )}
-          <LinearGradient
-            colors={["rgba(0,0,0,0.5)", "transparent", "rgba(0,0,0,0.6)"]}
-            style={StyleSheet.absoluteFill}
-          />
-          <View style={styles.heroBottom}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.heroName}>{dog?.name ?? "Perro"}</Text>
-              {loc?.addressText && (
-                <View style={styles.heroLocationRow}>
-                  <MaterialCommunityIcons
-                    name="map-marker"
-                    size={14}
-                    color="#ffffff"
-                  />
-                  <Text style={styles.heroLocation}>{loc.addressText}</Text>
-                </View>
-              )}
-            </View>
-            <StatusBadge variant={statusVariant(report.status)} size="lg" />
-          </View>
+            ) : (
+              <View
+                style={[
+                  styles.heroImage,
+                  styles.heroPlaceholder,
+                  { backgroundColor: c.paperSunk },
+                ]}
+              >
+                <NosePrint
+                  seed={seedFromId(report.id)}
+                  size={150}
+                  color={c.inkFaint}
+                />
+              </View>
+            )}
+          </Animated.View>
         </View>
 
-        {/* Body */}
-        <View style={styles.body}>
-          <SectionCard title="Información">
-            <View style={styles.grid}>
-              <Tile icon="dog" label="Raza" value={breedName} />
-              <Tile icon="cake-variant-outline" label="Edad" value={ageText} />
-              <Tile icon="palette-outline" label="Color" value={colorName} />
-              <Tile
-                icon="ruler"
+        {/* ── Report sheet ── */}
+        <View style={[styles.sheet, { backgroundColor: c.paper }]}>
+          <View style={styles.titleRow}>
+            <View style={styles.titleCol}>
+              <Mono color={c.inkFaint}>REPORTE DE BÚSQUEDA</Mono>
+              <Text
+                style={[styles.dogName, { color: c.ink }]}
+                numberOfLines={2}
+                adjustsFontSizeToFit
+                minimumFontScale={0.6}
+              >
+                {dog?.name ?? "Perro"}
+              </Text>
+            </View>
+            <View style={styles.stampWrap}>
+              <Stamp
+                label={statusText[variant]}
+                color={statusColor}
+                landKey={report.status}
+                delay={420}
+              />
+            </View>
+          </View>
+
+          {/* Last seen panel */}
+          <Animated.View
+            entering={enter(0)}
+            style={[styles.panel, { backgroundColor: c.panel }]}
+          >
+            <Mono color={c.onPanelMuted}>VISTO POR ÚLTIMA VEZ</Mono>
+            <Text style={[styles.panelValue, { color: c.onPanel }]}>
+              {report.lastSeenAt
+                ? new Date(report.lastSeenAt).toLocaleString("es-CL")
+                : "—"}
+            </Text>
+            {loc?.addressText && (
+              <View style={[styles.panelPlace, { borderColor: c.panelRule }]}>
+                <MaterialCommunityIcons
+                  name="map-marker-outline"
+                  size={18}
+                  color={c.trufa}
+                />
+                <Text style={[styles.panelPlaceText, { color: c.onPanel }]}>
+                  {loc.addressText}
+                </Text>
+              </View>
+            )}
+          </Animated.View>
+
+          {/* Data grid */}
+          <Animated.View entering={enter(1)} style={styles.section}>
+            <Mono color={c.inkFaint}>INFORMACIÓN</Mono>
+            <View style={[styles.grid, { borderColor: c.rule }]}>
+              <DataField label="Raza" value={breedName} />
+              <DataField label="Edad" value={ageText} />
+              <View style={[styles.gridRule, { backgroundColor: c.rule }]} />
+              <DataField label="Color" value={colorName} />
+              <DataField
                 label="Tamaño"
                 value={
                   dog?.size
-                    ? (sizeLabel[locale] ?? sizeLabel.es)[dog.size] ?? "—"
+                    ? ((sizeLabel[locale] ?? sizeLabel.es)[dog.size] ?? "—")
                     : "—"
                 }
               />
-            </View>
-            {dog?.sex && (
-              <>
-                <View style={styles.divider} />
-                <View style={styles.dateRow}>
-                  <MaterialCommunityIcons
-                    name={dog.sex === "MALE" ? "gender-male" : "gender-female"}
-                    size={18}
-                    color={colors.textMuted}
+              {dog?.sex && (
+                <>
+                  <View
+                    style={[styles.gridRule, { backgroundColor: c.rule }]}
                   />
-                  <Text style={styles.dateText}>
-                    {(sexLabel[locale] ?? sexLabel.es)[dog.sex] ?? "—"}
-                  </Text>
-                </View>
-              </>
-            )}
-            <View style={styles.divider} />
-            <View style={styles.dateRow}>
-              <MaterialCommunityIcons
-                name="calendar-outline"
-                size={18}
-                color={colors.textMuted}
-              />
-              <Text style={styles.dateText}>
-                Visto por última vez:{" "}
-                {report.lastSeenAt
-                  ? new Date(report.lastSeenAt).toLocaleString("es-CL")
-                  : "—"}
-              </Text>
+                  <DataField
+                    label="Sexo"
+                    value={(sexLabel[locale] ?? sexLabel.es)[dog.sex] ?? "—"}
+                  />
+                </>
+              )}
             </View>
-            {report.description && (
-              <Text style={styles.description}>{report.description}</Text>
-            )}
-          </SectionCard>
+          </Animated.View>
+
+          {report.description && (
+            <Animated.View entering={enter(2)} style={styles.section}>
+              <Mono color={c.inkFaint}>DESCRIPCIÓN</Mono>
+              <Text style={[styles.paragraph, { color: c.inkMuted }]}>
+                {report.description}
+              </Text>
+            </Animated.View>
+          )}
 
           {/* Mini map */}
           {loc && (
-            <SectionCard title="Última ubicación">
-              <View style={styles.mapWrap}>
+            <Animated.View entering={enter(3)} style={styles.section}>
+              <Mono color={c.inkFaint}>ÚLTIMA UBICACIÓN</Mono>
+              <View style={[styles.mapWrap, { borderColor: c.rule }]}>
                 <MapView
                   style={styles.map}
+                  userInterfaceStyle={mode}
                   initialRegion={{
                     latitude: loc.latitude,
                     longitude: loc.longitude,
@@ -230,74 +344,86 @@ export default function ReportDetailScreen() {
                       latitude: loc.latitude,
                       longitude: loc.longitude,
                     }}
-                    pinColor={colors.error}
+                    pinColor={c.lost}
                   />
                 </MapView>
               </View>
-            </SectionCard>
+            </Animated.View>
           )}
 
           {/* Sightings */}
-          <SectionCard title={`Avistamientos (${sightings.length})`}>
+          <Animated.View entering={enter(4)} style={styles.section}>
+            <Mono color={c.inkFaint}>
+              {`Avistamientos (${sightings.length})`.toUpperCase()}
+            </Mono>
             {sightings.length === 0 ? (
-              <View style={styles.empty}>
+              <View style={[styles.empty, { borderColor: c.rule }]}>
                 <MaterialCommunityIcons
                   name="map-marker-question"
-                  size={32}
-                  color={colors.textMuted}
+                  size={30}
+                  color={c.inkFaint}
                 />
-                <Text style={styles.emptyText}>
+                <Text style={[styles.emptyText, { color: c.inkMuted }]}>
                   Aún no hay avistamientos
                 </Text>
               </View>
             ) : (
-              <View style={{ gap: spacing.md }}>
+              <View style={[styles.sightings, { borderColor: c.rule }]}>
                 {sightings.map((s: any) => (
-                  <View key={s.id} style={styles.sightingCard}>
-                    <View style={styles.sightingRow}>
-                      <IconCircle
-                        icon="map-marker-outline"
-                        color={colors.primary}
-                        size={40}
-                      />
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.sightingComment}>
-                          {s.notes ?? s.comment ?? "Avistamiento reportado"}
-                        </Text>
-                        {s.location?.addressText && (
-                          <View style={styles.sightingLocationRow}>
-                            <MaterialCommunityIcons
-                              name="map-marker"
-                              size={12}
-                              color={colors.onPrimaryContainer}
-                            />
-                            <Text style={styles.sightingLocation} numberOfLines={1}>
-                              {s.location.addressText}
-                            </Text>
-                          </View>
-                        )}
-                        <View style={styles.sightingMeta}>
-                          {s.user?.name && (
-                            <Text style={styles.sightingUser}>
-                              {s.user.name}
-                            </Text>
-                          )}
-                          <Text style={styles.sightingTime}>
-                            {new Date(s.createdAt).toLocaleString("es-CL")}
-                          </Text>
-                        </View>
-                      </View>
+                  <View
+                    key={s.id}
+                    style={[styles.sighting, { borderColor: c.rule }]}
+                  >
+                    <View style={styles.sightingMeta}>
+                      {s.user?.name && (
+                        <Mono color={c.trufaDeep}>
+                          {String(s.user.name).toUpperCase()}
+                        </Mono>
+                      )}
+                      <Mono color={c.inkFaint}>
+                        {new Date(s.createdAt).toLocaleString("es-CL")}
+                      </Mono>
                     </View>
+                    <Text style={[styles.sightingComment, { color: c.ink }]}>
+                      {s.notes ?? s.comment ?? "Avistamiento reportado"}
+                    </Text>
+                    {s.location?.addressText && (
+                      <View style={styles.sightingLocationRow}>
+                        <MaterialCommunityIcons
+                          name="map-marker-outline"
+                          size={15}
+                          color={c.inkMuted}
+                        />
+                        <Text
+                          style={[
+                            styles.sightingLocation,
+                            { color: c.inkMuted },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {s.location.addressText}
+                        </Text>
+                      </View>
+                    )}
                     {s.image?.url && (
                       <Image
                         source={{ uri: s.image.url }}
-                        style={styles.sightingImage}
+                        style={[
+                          styles.sightingImage,
+                          { backgroundColor: c.paperSunk },
+                        ]}
                       />
                     )}
                     {s.location && (
-                      <View style={styles.sightingMapWrap}>
+                      <View
+                        style={[
+                          styles.sightingMapWrap,
+                          { borderColor: c.rule },
+                        ]}
+                      >
                         <MapView
-                          style={styles.sightingMap}
+                          style={styles.map}
+                          userInterfaceStyle={mode}
                           initialRegion={{
                             latitude: s.location.latitude,
                             longitude: s.location.longitude,
@@ -314,7 +440,7 @@ export default function ReportDetailScreen() {
                               latitude: s.location.latitude,
                               longitude: s.location.longitude,
                             }}
-                            pinColor={colors.primary}
+                            pinColor={c.trufa}
                           />
                         </MapView>
                       </View>
@@ -323,337 +449,223 @@ export default function ReportDetailScreen() {
                 ))}
               </View>
             )}
-          </SectionCard>
+          </Animated.View>
 
           {/* Owner */}
           {owner && (
-            <SectionCard title="Contactar al dueño">
-              <Pressable style={styles.ownerRow} onPress={callOwner}>
-                <IconCircle icon="phone" color={colors.tertiary} size={44} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.ownerName}>{owner.name}</Text>
-                  <Text style={styles.ownerPhone}>
+            <Animated.View entering={enter(5)} style={styles.section}>
+              <Mono color={c.inkFaint}>CONTACTAR AL DUEÑO</Mono>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Contactar al dueño. ${owner.name}`}
+                onPress={() => {
+                  haptics.tap();
+                  callOwner();
+                }}
+                style={({ pressed }) => [
+                  styles.ownerRow,
+                  { borderColor: c.rule, opacity: pressed ? 0.6 : 1 },
+                ]}
+              >
+                <MaterialCommunityIcons
+                  name="phone-outline"
+                  size={26}
+                  color={c.trufa}
+                />
+                <View style={styles.ownerText}>
+                  <Text style={[styles.ownerName, { color: c.ink }]}>
+                    {owner.name}
+                  </Text>
+                  <Text style={[styles.ownerPhone, { color: c.inkMuted }]}>
                     {owner.phone ?? owner.email ?? "—"}
                   </Text>
                 </View>
                 <MaterialCommunityIcons
-                  name="chevron-right"
-                  size={22}
-                  color={colors.textMuted}
+                  name="arrow-right"
+                  size={20}
+                  color={c.inkFaint}
                 />
               </Pressable>
-            </SectionCard>
+            </Animated.View>
           )}
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
 
-      {/* Footer CTAs */}
+      {/* Footer CTA */}
       {report.status === "ACTIVE" && (
-        <View style={styles.footer}>
-          <Pressable
-            style={styles.btnPrimary}
+        <View
+          style={[
+            styles.footer,
+            {
+              backgroundColor: c.paper,
+              borderColor: c.rule,
+              paddingBottom: insets.bottom + 12,
+            },
+          ]}
+        >
+          <Button
+            label="Reportar avistamiento"
+            icon="eye-plus"
+            variant="accent"
             onPress={() =>
               router.push({
                 pathname: "/report-sighting",
                 params: { reportId: id },
               })
             }
-          >
-            <MaterialCommunityIcons name="eye-plus" size={18} color="#ffffff" />
-            <Text style={styles.btnPrimaryText}>Reportar avistamiento</Text>
-          </Pressable>
+          />
         </View>
       )}
 
-      <ScreenHeader
-        variant="overlay"
-        right={
-          <Pressable style={styles.shareButton} onPress={shareReport}>
-            <MaterialCommunityIcons
-              name="share-variant"
-              size={20}
-              color="#ffffff"
-            />
-          </Pressable>
-        }
-      />
-    </View>
-  );
-}
-
-function Tile({
-  icon,
-  label,
-  value,
-}: {
-  icon: keyof typeof MaterialCommunityIcons.glyphMap;
-  label: string;
-  value: string;
-}) {
-  return (
-    <View style={tileStyles.tile}>
-      <View style={tileStyles.iconBox}>
-        <MaterialCommunityIcons name={icon} size={18} color={colors.primary} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={tileStyles.label}>{label}</Text>
-        <Text style={tileStyles.value}>{value}</Text>
+      {/* Floating header */}
+      <View
+        style={[styles.header, { top: insets.top + 8 }]}
+        pointerEvents="box-none"
+      >
+        <CircleButton
+          icon="arrow-left"
+          label="Volver"
+          tone="glass"
+          onPress={goBack}
+        />
+        <CircleButton
+          icon="share-variant"
+          label="Compartir reporte"
+          tone="glass"
+          onPress={shareReport}
+        />
       </View>
     </View>
   );
 }
-
-const tileStyles = StyleSheet.create({
-  tile: {
-    flexBasis: "47%",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    backgroundColor: colors.surfaceContainerLow,
-    borderRadius: radii.md,
-    padding: spacing.sm + 2,
-  },
-  iconBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.primaryContainer,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  label: {
-    fontFamily: fonts.body,
-    fontSize: 11,
-    color: colors.textMuted,
-  },
-  value: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
-    color: colors.onSurface,
-  },
-});
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.background,
+  screen: { flex: 1 },
+  loading: { flex: 1, alignItems: "center", justifyContent: "center" },
+  loadingText: { marginTop: 16 },
+  hero: { height: HERO_HEIGHT, overflow: "hidden" },
+  heroImage: { width: "100%", height: "100%" },
+  heroPlaceholder: { alignItems: "center", justifyContent: "center" },
+  sheet: {
+    marginTop: -32,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 20,
+    paddingTop: 28,
   },
-  center: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    paddingBottom: 140,
-  },
-
-  hero: {
-    width: SCREEN_WIDTH,
-    height: HERO_HEIGHT,
-    position: "relative",
-  },
-  heroImage: {
-    width: "100%",
-    height: "100%",
-    backgroundColor: colors.surfaceContainerHigh,
-  },
-  heroPlaceholder: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  heroBottom: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    padding: spacing.lg,
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: spacing.md,
-  },
-  heroName: {
-    fontFamily: fonts.heading,
-    fontSize: 32,
-    color: "#ffffff",
-  },
-  heroLocationRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
+  titleRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  titleCol: { flex: 1, minWidth: 0 },
+  dogName: {
+    fontFamily: fonts.display,
+    fontSize: 46,
+    lineHeight: 50,
     marginTop: 4,
   },
-  heroLocation: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: "#ffffff",
-  },
-
-  body: {
-    padding: spacing.lg,
-    gap: spacing.md,
-    marginTop: -spacing.md,
-  },
-
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.sm + 2,
-  },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.outlineVariant,
-    marginVertical: spacing.md,
-  },
-  dateRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  dateText: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textSecondary,
-  },
-  description: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.textSecondary,
-    lineHeight: 20,
-    marginTop: spacing.sm,
-  },
-
-  mapWrap: {
-    height: 180,
-    borderRadius: radii.md,
-    overflow: "hidden",
-  },
-  map: {
-    flex: 1,
-  },
-
-  empty: {
-    alignItems: "center",
-    paddingVertical: spacing.lg,
-    gap: spacing.sm,
-  },
-  emptyText: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textMuted,
-  },
-
-  sightingCard: {
-    backgroundColor: colors.primaryContainer,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    gap: spacing.sm,
-  },
-  sightingRow: {
+  stampWrap: { marginTop: 22 },
+  panel: { marginTop: 24, borderRadius: 28, padding: 22 },
+  panelValue: { fontFamily: fonts.monoMedium, fontSize: 20, marginTop: 6 },
+  panelPlace: {
     flexDirection: "row",
     alignItems: "flex-start",
-    gap: spacing.md,
+    gap: 8,
+    marginTop: 18,
+    paddingTop: 14,
+    borderTopWidth: 1,
+  },
+  panelPlaceText: {
+    flex: 1,
+    fontFamily: fonts.bodyMedium,
+    fontSize: 15,
+    lineHeight: 21,
+  },
+  section: { marginTop: 28 },
+  grid: {
+    marginTop: 10,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+  },
+  gridRule: { width: "100%", height: 1 },
+  paragraph: {
+    fontFamily: fonts.body,
+    fontSize: 16,
+    lineHeight: 24,
+    marginTop: 8,
+  },
+  mapWrap: {
+    marginTop: 10,
+    height: 180,
+    borderRadius: 22,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  map: { flex: 1 },
+  empty: {
+    marginTop: 10,
+    alignItems: "center",
+    paddingVertical: 28,
+    gap: 8,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+  },
+  emptyText: { fontFamily: fonts.body, fontSize: 15 },
+  sightings: { marginTop: 10, borderTopWidth: 1 },
+  sighting: { paddingVertical: 16, gap: 8, borderBottomWidth: 1 },
+  sightingMeta: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: 12,
+    rowGap: 2,
   },
   sightingComment: {
     fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.onPrimaryContainer,
-    lineHeight: 18,
+    fontSize: 16,
+    lineHeight: 23,
   },
-  sightingMeta: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    marginTop: 4,
-  },
-  sightingLocationRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    marginTop: 3,
-  },
-  sightingLocation: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.onPrimaryContainer,
-    opacity: 0.8,
-    flex: 1,
-  },
-  sightingUser: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 11,
-    color: colors.onPrimaryContainer,
-    opacity: 0.8,
-  },
-  sightingTime: {
-    fontFamily: fonts.body,
-    fontSize: 11,
-    color: colors.onPrimaryContainer,
-    opacity: 0.7,
-  },
+  sightingLocationRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  sightingLocation: { flex: 1, fontFamily: fonts.body, fontSize: 14 },
   sightingImage: {
     width: "100%",
-    height: 160,
-    borderRadius: radii.sm,
+    height: 180,
+    borderRadius: 22,
+    marginTop: 4,
   },
   sightingMapWrap: {
     height: 120,
-    borderRadius: radii.sm,
+    borderRadius: 22,
+    borderWidth: 1,
     overflow: "hidden",
+    marginTop: 4,
   },
-  sightingMap: {
-    flex: 1,
-  },
-
   ownerRow: {
+    marginTop: 10,
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.md,
+    gap: 16,
+    minHeight: 76,
+    paddingVertical: 14,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
   },
-  ownerName: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.onSurface,
-  },
-  ownerPhone: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-
+  ownerText: { flex: 1, minWidth: 0 },
+  ownerName: { fontFamily: fonts.heading, fontSize: 18 },
+  ownerPhone: { fontFamily: fonts.body, fontSize: 14, marginTop: 2 },
   footer: {
     position: "absolute",
     left: 0,
     right: 0,
     bottom: 0,
-    padding: spacing.lg,
-    paddingTop: spacing.md,
-    backgroundColor: colors.background,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.outlineVariant,
-    paddingBottom: spacing.lg + 8,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    borderTopWidth: 1,
   },
-  btnPrimary: {
+  header: {
+    position: "absolute",
+    left: 20,
+    right: 20,
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-    backgroundColor: colors.primary,
-    paddingVertical: 16,
-    borderRadius: radii.md,
-  },
-  btnPrimaryText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 16,
-    color: "#ffffff",
-  },
-
-  shareButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "rgba(0,0,0,0.4)",
-    alignItems: "center",
-    justifyContent: "center",
+    justifyContent: "space-between",
   },
 });

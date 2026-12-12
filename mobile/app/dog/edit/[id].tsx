@@ -1,28 +1,22 @@
 import React, { useEffect, useMemo, useState } from "react";
-import {
-  ScrollView,
-  StyleSheet,
-  View,
-  Pressable,
-  Image,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-} from "react-native";
-import { Text } from "react-native-paper";
+import { ActivityIndicator, Alert, StyleSheet, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ScreenHeader } from "../../../src/components/ScreenHeader";
-import { FormField } from "../../../src/components/FormField";
+import { Button, TopBar } from "../../../src/components/passport";
+import {
+  Check,
+  Field,
+  FormScaffold,
+  PhotoSlot,
+  Segmented,
+} from "../../../src/components/passport/form";
 import { DatePickerField } from "../../../src/components/DatePickerField";
 import {
   SearchableSelect,
   SelectOption,
 } from "../../../src/components/SearchableSelect";
-import { InfoTip } from "../../../src/components/InfoTip";
-import { colors, fonts, spacing, radii } from "../../../src/theme";
+import { useAppTheme } from "../../../src/theme";
 import { dogsApi, UpdateDogPayload } from "../../../src/api/dogs";
 import { breedsApi } from "../../../src/api/breeds";
 import { colorsApi } from "../../../src/api/colors";
@@ -80,11 +74,11 @@ export default function EditDogScreen() {
 
   const breedOptions: SelectOption[] = useMemo(
     () => (breedsData ?? []).map((b) => ({ id: b.id, label: b.name })),
-    [breedsData]
+    [breedsData],
   );
   const colorOptions: SelectOption[] = useMemo(
     () => (colorsData ?? []).map((c) => ({ id: c.id, label: c.name })),
-    [colorsData]
+    [colorsData],
   );
 
   useEffect(() => {
@@ -158,7 +152,7 @@ export default function EditDogScreen() {
           console.warn("Photo upload failed", e);
           Alert.alert(
             t("dogs.form.photoUploadErrorTitle"),
-            t("dogs.form.photoUploadErrorBody")
+            t("dogs.form.photoUploadErrorBody"),
           );
         }
       }
@@ -178,7 +172,9 @@ export default function EditDogScreen() {
             : form.size === "large"
               ? "LARGE"
               : "MEDIUM",
-        microchip: form.hasMicrochip ? form.microchip.trim() || undefined : undefined,
+        microchip: form.hasMicrochip
+          ? form.microchip.trim() || undefined
+          : undefined,
         passportId: form.passportId.trim() || undefined,
         notes: form.notes.trim() || undefined,
         photoUrl,
@@ -191,369 +187,163 @@ export default function EditDogScreen() {
     } catch (e: any) {
       Alert.alert(
         t("dogs.form.saveErrorTitle"),
-        e?.message ?? t("dogs.form.saveErrorDefault")
+        e?.message ?? t("dogs.form.saveErrorDefault"),
       );
     } finally {
       setSaving(false);
     }
   };
 
+  const { c } = useAppTheme();
+
   if (isLoading || !form) {
     return (
-      <View style={styles.center}>
-        <ScreenHeader title="Editar perro" />
-        <Text style={styles.loadingText}>Cargando...</Text>
+      <View style={[styles.loading, { backgroundColor: c.paper }]}>
+        <TopBar title="Editar perro" onBack={() => router.back()} />
+        <View style={styles.loadingBody}>
+          <ActivityIndicator color={c.trufa} accessibilityLabel="Cargando" />
+        </View>
       </View>
     );
   }
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <ScreenHeader title="Editar perro" />
-
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-      >
-        <Pressable style={styles.photoUpload} onPress={pickPhoto}>
-          {form.photo ? (
-            <Image source={{ uri: form.photo }} style={styles.photoImage} />
-          ) : (
-            <View style={styles.photoPlaceholder}>
-              <MaterialCommunityIcons
-                name="camera-plus"
-                size={36}
-                color={colors.primary}
-              />
-              <Text style={styles.photoLabel}>Cambiar foto</Text>
-            </View>
-          )}
-        </Pressable>
-
-        <FormField
-          label={t("dogs.form.nameLabel")}
-          required
-          placeholder={t("dogs.form.namePlaceholder")}
-          value={form.name}
-          onChangeText={(v) => update("name", v)}
-        />
-
-        <SearchableSelect
-          label={t("dogs.form.breedLabel")}
-          placeholder={t("dogs.form.breedPlaceholder")}
-          searchPlaceholder={t("dogs.form.breedSearchPlaceholder")}
-          emptyLabel={t("dogs.form.emptySearch")}
-          value={form.breedId}
-          valueLabel={form.breedLabel}
-          options={breedOptions}
-          loading={breedsLoading}
-          onChange={(id, opt) => {
-            update("breedId", id);
-            update("breedLabel", opt.label);
-          }}
-        />
-
-        <Pressable
-          style={styles.checkboxRow}
-          onPress={() => update("mixedBreed", !form.mixedBreed)}
-        >
-          <View
-            style={[
-              styles.checkbox,
-              form.mixedBreed && styles.checkboxChecked,
-            ]}
-          >
-            {form.mixedBreed && (
-              <MaterialCommunityIcons name="check" size={14} color="#ffffff" />
-            )}
-          </View>
-          <Text style={styles.checkboxLabel}>
-            {t("dogs.form.mixedBreedLabel")}
-          </Text>
-        </Pressable>
-
-        <DatePickerField
-          label={t("dogs.form.birthDateLabel")}
-          placeholder={t("dogs.form.birthDatePlaceholder")}
-          cancelLabel={t("dogs.form.birthDateCancel")}
-          confirmLabel={t("dogs.form.birthDateConfirm")}
-          value={form.birthDate}
-          onChange={(d) => update("birthDate", d)}
-          maximumDate={new Date()}
-        />
-
-        <View style={styles.fieldLabelWrap}>
-          <Text style={styles.fieldLabel}>{t("dogs.form.sexLabel")}</Text>
-          <View style={pillStyles.row}>
-            {(
-              [
-                { label: t("dogs.form.sexMale"), value: "male", icon: "gender-male" },
-                {
-                  label: t("dogs.form.sexFemale"),
-                  value: "female",
-                  icon: "gender-female",
-                },
-              ] as const
-            ).map((opt) => {
-              const active = opt.value === form.sex;
-              return (
-                <Pressable
-                  key={opt.value}
-                  style={[pillStyles.pill, active && pillStyles.pillActive]}
-                  onPress={() => update("sex", opt.value)}
-                >
-                  <MaterialCommunityIcons
-                    name={opt.icon}
-                    size={18}
-                    color={active ? "#ffffff" : colors.textMuted}
-                  />
-                  <Text
-                    style={[pillStyles.text, active && pillStyles.textActive]}
-                  >
-                    {opt.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-
-        <SearchableSelect
-          label={t("dogs.form.colorLabel")}
-          placeholder={t("dogs.form.colorPlaceholder")}
-          searchPlaceholder={t("dogs.form.colorSearchPlaceholder")}
-          emptyLabel={t("dogs.form.emptySearch")}
-          value={form.colorId}
-          valueLabel={form.colorLabel}
-          options={colorOptions}
-          loading={colorsLoading}
-          onChange={(id, opt) => {
-            update("colorId", id);
-            update("colorLabel", opt.label);
-          }}
-        />
-
-        <View style={styles.fieldLabelWrap}>
-          <Text style={styles.fieldLabel}>{t("dogs.form.sizeLabel")}</Text>
-          <View style={pillStyles.row}>
-            {(
-              [
-                { label: t("dogs.form.sizeSmall"), value: "small" },
-                { label: t("dogs.form.sizeMedium"), value: "medium" },
-                { label: t("dogs.form.sizeLarge"), value: "large" },
-              ] as const
-            ).map((opt) => {
-              const active = opt.value === form.size;
-              return (
-                <Pressable
-                  key={opt.value}
-                  style={[pillStyles.pill, active && pillStyles.pillActive]}
-                  onPress={() => update("size", opt.value)}
-                >
-                  <Text
-                    style={[pillStyles.text, active && pillStyles.textActive]}
-                  >
-                    {opt.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-
-        <FormField
-          label={t("dogs.form.notesLabel")}
-          placeholder={t("dogs.form.notesPlaceholder")}
-          multiline
-          numberOfLines={4}
-          value={form.notes}
-          onChangeText={(v) => update("notes", v)}
-        />
-
-        <FormField
-          label={t("dogs.form.passportLabel")}
-          icon="passport"
-          placeholder={t("dogs.form.passportPlaceholder")}
-          value={form.passportId}
-          onChangeText={(v) => update("passportId", v)}
-        />
-
-        <InfoTip tone="orange" emoji="🔖">
-          <Pressable
-            style={styles.checkboxRow}
-            onPress={() => update("hasMicrochip", !form.hasMicrochip)}
-          >
-            <View
-              style={[
-                styles.checkbox,
-                form.hasMicrochip && styles.checkboxChecked,
-              ]}
-            >
-              {form.hasMicrochip && (
-                <MaterialCommunityIcons
-                  name="check"
-                  size={14}
-                  color="#ffffff"
-                />
-              )}
-            </View>
-            <Text style={styles.checkboxLabel}>
-              {t("dogs.form.microchipLabel")}
-            </Text>
-          </Pressable>
-          {form.hasMicrochip && (
-            <FormField
-              placeholder={t("dogs.form.microchipPlaceholder")}
-              value={form.microchip}
-              onChangeText={(v) => update("microchip", v)}
-              containerStyle={{ marginTop: spacing.sm }}
-            />
-          )}
-        </InfoTip>
-      </ScrollView>
-
-      <View style={styles.footer}>
-        <Pressable
-          style={[styles.btnPrimary, saving && styles.btnPrimaryDisabled]}
+    <FormScaffold
+      caption="Pasaporte"
+      title="Editar perro"
+      onBack={() => router.back()}
+      footer={
+        <Button
+          label={saving ? t("dogs.form.submitting") : "Guardar cambios"}
+          icon="check"
           onPress={save}
-          disabled={saving}
-        >
-          <Text style={styles.btnPrimaryText}>
-            {saving ? t("dogs.form.submitting") : "Guardar cambios"}
-          </Text>
-        </Pressable>
+          loading={saving}
+          style={{ flex: 1 }}
+        />
+      }
+    >
+      <PhotoSlot uri={form.photo} onPress={pickPhoto} hint="Cambiar foto" />
+      <Field
+        label={t("dogs.form.nameLabel")}
+        required
+        placeholder={t("dogs.form.namePlaceholder")}
+        autoCapitalize="words"
+        value={form.name}
+        onChangeText={(v) => update("name", v)}
+      />
+      <SearchableSelect
+        label={t("dogs.form.breedLabel")}
+        placeholder={t("dogs.form.breedPlaceholder")}
+        searchPlaceholder={t("dogs.form.breedSearchPlaceholder")}
+        emptyLabel={t("dogs.form.emptySearch")}
+        value={form.breedId}
+        valueLabel={form.breedLabel}
+        options={breedOptions}
+        loading={breedsLoading}
+        onChange={(id, opt) => {
+          update("breedId", id);
+          update("breedLabel", opt.label);
+        }}
+      />
+      <Check
+        label={t("dogs.form.mixedBreedLabel")}
+        checked={form.mixedBreed}
+        onChange={(v) => update("mixedBreed", v)}
+      />
+      <DatePickerField
+        label={t("dogs.form.birthDateLabel")}
+        placeholder={t("dogs.form.birthDatePlaceholder")}
+        value={form.birthDate}
+        onChange={(d) => update("birthDate", d)}
+        cancelLabel={t("dogs.form.birthDateCancel")}
+        confirmLabel={t("dogs.form.birthDateConfirm")}
+        maximumDate={new Date()}
+      />
+      <Segmented
+        label={t("dogs.form.sexLabel")}
+        value={form.sex}
+        options={[
+          {
+            label: t("dogs.form.sexMale"),
+            value: "male",
+            icon: "gender-male",
+          },
+          {
+            label: t("dogs.form.sexFemale"),
+            value: "female",
+            icon: "gender-female",
+          },
+        ]}
+        onChange={(v) => update("sex", v)}
+      />
+      <SearchableSelect
+        label={t("dogs.form.colorLabel")}
+        placeholder={t("dogs.form.colorPlaceholder")}
+        searchPlaceholder={t("dogs.form.colorSearchPlaceholder")}
+        emptyLabel={t("dogs.form.emptySearch")}
+        value={form.colorId}
+        valueLabel={form.colorLabel}
+        options={colorOptions}
+        loading={colorsLoading}
+        onChange={(id, opt) => {
+          update("colorId", id);
+          update("colorLabel", opt.label);
+        }}
+      />
+      <Segmented
+        label={t("dogs.form.sizeLabel")}
+        value={form.size}
+        options={[
+          { label: t("dogs.form.sizeSmall"), value: "small" },
+          { label: t("dogs.form.sizeMedium"), value: "medium" },
+          { label: t("dogs.form.sizeLarge"), value: "large" },
+        ]}
+        onChange={(v) => update("size", v)}
+      />
+      <Field
+        label={t("dogs.form.notesLabel")}
+        placeholder={t("dogs.form.notesPlaceholder")}
+        multiline
+        autoCapitalize="sentences"
+        value={form.notes}
+        onChangeText={(v) => update("notes", v)}
+      />
+      <Field
+        label={t("dogs.form.passportLabel")}
+        icon="passport"
+        placeholder={t("dogs.form.passportPlaceholder")}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        value={form.passportId}
+        onChangeText={(v) => update("passportId", v)}
+      />
+      <View style={[styles.group, { borderColor: c.rule }]}>
+        <Check
+          label={t("dogs.form.microchipLabel")}
+          checked={form.hasMicrochip}
+          onChange={(v) => update("hasMicrochip", v)}
+        />
+        {form.hasMicrochip && (
+          <Field
+            label="Microchip"
+            placeholder={t("dogs.form.microchipPlaceholder")}
+            keyboardType="number-pad"
+            value={form.microchip}
+            onChangeText={(v) => update("microchip", v)}
+          />
+        )}
       </View>
-    </KeyboardAvoidingView>
+    </FormScaffold>
   );
 }
 
-const pillStyles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    gap: spacing.sm,
-  },
-  pill: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.xs + 2,
-    paddingVertical: 12,
-    borderRadius: radii.md,
-    backgroundColor: colors.surfaceContainerLow,
-    borderWidth: 1,
-    borderColor: "transparent",
-  },
-  pillActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  text: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 14,
-    color: colors.onSurface,
-  },
-  textActive: {
-    color: "#ffffff",
-    fontFamily: fonts.bodySemiBold,
-  },
-});
-
 const styles = StyleSheet.create({
-  center: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  loadingText: {
-    flex: 1,
-    textAlign: "center",
-    paddingTop: spacing.xxl,
-    color: colors.textMuted,
-    fontFamily: fonts.body,
-  },
-  content: {
-    padding: spacing.lg,
-    gap: spacing.md,
-    paddingBottom: spacing.xxl,
-  },
-  photoUpload: {
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    backgroundColor: colors.surfaceContainerLow,
-    alignSelf: "center",
-    overflow: "hidden",
-    borderWidth: 2,
-    borderColor: colors.primaryContainer,
-    marginBottom: spacing.sm,
-  },
-  photoImage: {
-    width: "100%",
-    height: "100%",
-  },
-  photoPlaceholder: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
-  photoLabel: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.primary,
-  },
-  fieldLabelWrap: {
-    gap: spacing.sm,
-  },
-  fieldLabel: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.onSurface,
-  },
-  checkboxRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm + 2,
-  },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#ffffff",
-  },
-  checkboxChecked: {
-    backgroundColor: colors.primary,
-  },
-  checkboxLabel: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 14,
-    color: colors.onPrimaryContainer,
-  },
-  footer: {
-    padding: spacing.lg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.outlineVariant,
-    backgroundColor: colors.background,
-  },
-  btnPrimary: {
-    backgroundColor: colors.primary,
-    paddingVertical: 14,
-    borderRadius: radii.md,
-    alignItems: "center",
-  },
-  btnPrimaryDisabled: {
-    opacity: 0.4,
-  },
-  btnPrimaryText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: "#ffffff",
+  loading: { flex: 1 },
+  loadingBody: { flex: 1, alignItems: "center", justifyContent: "center" },
+  group: {
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    paddingVertical: 10,
+    gap: 12,
   },
 });

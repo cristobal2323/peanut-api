@@ -5,10 +5,13 @@ import {
   Pressable,
   ScrollView,
   Image,
-  Platform,
   Linking,
+  Text,
 } from "react-native";
-import { Text } from "react-native-paper";
+import Animated, {
+  FadeInDown,
+  useReducedMotion,
+} from "react-native-reanimated";
 import { useRouter } from "expo-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import ClusteredMapView from "react-native-map-clustering";
@@ -20,7 +23,9 @@ import {
   LocationSearchField,
   SelectedLocation,
 } from "../src/components/LocationSearchField";
-import { colors, fonts, spacing, radii } from "../src/theme";
+import { Chip, CircleButton, Mono } from "../src/components/passport";
+import { haptics } from "../src/lib/haptics";
+import { fonts, useAppTheme } from "../src/theme";
 import {
   lostReportsApi,
   mapApiLostReportToMapPin,
@@ -89,22 +94,27 @@ class MapErrorBoundary extends Component<
 
   render() {
     if (this.state.error) {
-      return (
-        <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 20 }}>
-          <Text style={{ fontSize: 16, fontWeight: "bold", marginBottom: 10 }}>
-            Error en el mapa
-          </Text>
-          <Text style={{ fontSize: 12, color: "red", textAlign: "center" }}>
-            {this.state.error.message}
-          </Text>
-          <Text style={{ fontSize: 10, color: "#666", marginTop: 10, textAlign: "center" }}>
-            {this.state.error.stack?.slice(0, 500)}
-          </Text>
-        </View>
-      );
+      return <MapErrorView error={this.state.error} />;
     }
     return this.props.children;
   }
+}
+
+function MapErrorView({ error }: { error: Error }) {
+  const { c } = useAppTheme();
+  return (
+    <View style={[styles.errorWrap, { backgroundColor: c.paper }]}>
+      <Text style={[styles.errorTitle, { color: c.ink }]}>
+        Error en el mapa
+      </Text>
+      <Text style={[styles.errorMessage, { color: c.lost }]}>
+        {error.message}
+      </Text>
+      <Mono color={c.inkFaint} style={styles.errorStack}>
+        {error.stack?.slice(0, 500)}
+      </Mono>
+    </View>
+  );
 }
 
 export default function MapScreenWrapper() {
@@ -118,13 +128,16 @@ export default function MapScreenWrapper() {
 function MapScreenInner() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { c, mode } = useAppTheme();
+  const reduced = useReducedMotion();
   const mapRef = useRef<MapView | null>(null);
   const locale = usePreferencesStore((s) => s.locale);
   const [filter, setFilter] = useState<Filter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [userCoords, setUserCoords] = useState<
-    { latitude: number; longitude: number } | null
-  >(null);
+  const [userCoords, setUserCoords] = useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
   const [region, setRegion] = useState<Region | null>(null);
   const [searchedLocation, setSearchedLocation] =
     useState<SelectedLocation | null>(null);
@@ -145,7 +158,9 @@ function MapScreenInner() {
         if (perm.status === "granted") {
           const loc =
             (await Location.getLastKnownPositionAsync({})) ??
-            (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }));
+            (await Location.getCurrentPositionAsync({
+              accuracy: Location.Accuracy.Low,
+            }));
           if (!cancelled && loc) {
             const next = {
               latitude: loc.coords.latitude,
@@ -229,8 +244,8 @@ function MapScreenInner() {
     placeholderData: keepPreviousData,
   });
 
-  const apiReports = showLostReports ? page?.items ?? [] : [];
-  const apiSightings = showSightings ? sightingsPage?.items ?? [] : [];
+  const apiReports = showLostReports ? (page?.items ?? []) : [];
+  const apiSightings = showSightings ? (sightingsPage?.items ?? []) : [];
   const exceededCap =
     (showLostReports && page?.nextCursor != null) ||
     (showSightings && sightingsPage?.nextCursor != null);
@@ -267,16 +282,12 @@ function MapScreenInner() {
         latitudeDelta: 0.02,
         longitudeDelta: 0.02,
       },
-      400
+      400,
     );
   };
 
   const colorFor = (status: MapPin["status"]) =>
-    status === "lost"
-      ? colors.error
-      : status === "sighting"
-        ? colors.accentAmber
-        : colors.secondary;
+    status === "lost" ? c.lost : status === "sighting" ? c.trufaDeep : c.found;
 
   const badgeLabelFor = (status: MapPin["status"]) =>
     status === "lost"
@@ -291,17 +302,20 @@ function MapScreenInner() {
       ? "Hay más reportes — acerca o filtra"
       : `${pins.length} en esta zona`;
 
+  const floatShadow = [styles.floatShadow, { shadowColor: c.shadow }];
+
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { backgroundColor: c.paperSunk }]}>
       {region && (
         <ClusteredMapView
           ref={mapRef}
           style={StyleSheet.absoluteFill}
           initialRegion={region}
           showsUserLocation
+          userInterfaceStyle={mode}
           onRegionChangeComplete={(r: Region) => setRegion(r)}
-          clusterColor={colors.primary}
-          clusterTextColor="#fff"
+          clusterColor={c.trufa}
+          clusterTextColor={c.onTrufa}
           radius={40}
           minPoints={2}
         >
@@ -315,14 +329,22 @@ function MapScreenInner() {
               <View
                 style={[
                   styles.markerWrap,
-                  { borderColor: colorFor(p.status) },
+                  {
+                    borderColor: colorFor(p.status),
+                    backgroundColor: c.paperRaised,
+                    shadowColor: c.shadow,
+                  },
                   selectedId === p.id && styles.markerSelected,
                 ]}
               >
                 {p.photo ? (
                   <Image source={{ uri: p.photo }} style={styles.markerImg} />
                 ) : (
-                  <MaterialCommunityIcons name="dog" size={20} color={colorFor(p.status)} />
+                  <MaterialCommunityIcons
+                    name="dog"
+                    size={20}
+                    color={colorFor(p.status)}
+                  />
                 )}
               </View>
             </Marker>
@@ -331,18 +353,36 @@ function MapScreenInner() {
       )}
 
       {/* Floating header */}
-      <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
-        <View style={styles.headerCard}>
-          <Pressable
-            style={styles.headerBack}
-            onPress={() => router.back()}
-            hitSlop={8}
+      <View
+        style={[styles.header, { paddingTop: insets.top + 8 }]}
+        pointerEvents="box-none"
+      >
+        <View style={styles.headerRow} pointerEvents="box-none">
+          <View style={floatShadow}>
+            <CircleButton
+              icon="arrow-left"
+              label="Volver"
+              tone="paper"
+              onPress={() => router.back()}
+            />
+          </View>
+          <View
+            style={[
+              styles.titlePill,
+              floatShadow,
+              { backgroundColor: c.paper, borderColor: c.rule },
+            ]}
           >
-            <MaterialCommunityIcons name="chevron-left" size={24} color={colors.onSurface} />
-          </Pressable>
-          <View style={styles.headerText}>
-            <Text style={styles.headerTitle}>Mapa de reportes</Text>
-            <Text style={styles.headerSub}>{headerSubtitle}</Text>
+            <Text
+              style={[styles.headerTitle, { color: c.ink }]}
+              numberOfLines={1}
+              accessibilityRole="header"
+            >
+              Mapa de reportes
+            </Text>
+            <Mono color={c.inkMuted} style={styles.headerSub}>
+              {headerSubtitle.toUpperCase()}
+            </Mono>
           </View>
         </View>
 
@@ -358,7 +398,7 @@ function MapScreenInner() {
                   latitudeDelta: 0.05,
                   longitudeDelta: 0.05,
                 },
-                600
+                600,
               );
             }
           }}
@@ -366,53 +406,89 @@ function MapScreenInner() {
           searchPlaceholder="Ej: Santiago, Madrid..."
         />
 
-        {/* Filter chips */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipsRow}
+        {/* Filter chips, on a paper backing so they read over the map */}
+        <View
+          style={[
+            styles.chipsBacking,
+            floatShadow,
+            { backgroundColor: c.paper, borderColor: c.rule },
+          ]}
         >
-          {FILTERS.map((f) => {
-            const active = filter === f.value;
-            return (
-              <Pressable
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.chipsScroll}
+            contentContainerStyle={styles.chipsRow}
+          >
+            {FILTERS.map((f) => (
+              <Chip
                 key={f.value}
-                style={[styles.chip, active && styles.chipActive]}
+                label={f.label}
+                active={filter === f.value}
                 onPress={() => setFilter(f.value)}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {f.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+              />
+            ))}
+          </ScrollView>
+        </View>
       </View>
 
       {/* Location permission banner */}
       {locationDenied && zoomTooWide && (
-        <View style={styles.locationBanner}>
-          <MaterialCommunityIcons name="map-marker-off" size={28} color={colors.primary} />
+        <View
+          style={[
+            styles.locationBanner,
+            floatShadow,
+            { backgroundColor: c.paper, borderColor: c.rule },
+          ]}
+        >
+          <MaterialCommunityIcons
+            name="map-marker-off"
+            size={26}
+            color={c.trufaDeep}
+          />
           <View style={styles.locationBannerText}>
-            <Text style={styles.locationBannerTitle}>
+            <Text style={[styles.locationBannerTitle, { color: c.ink }]}>
               Ubicación desactivada
             </Text>
-            <Text style={styles.locationBannerDesc}>
-              Activa tu ubicación para ver los reportes de perros perdidos cerca de ti
+            <Text style={[styles.locationBannerDesc, { color: c.inkMuted }]}>
+              Activa tu ubicación para ver los reportes de perros perdidos cerca
+              de ti
             </Text>
           </View>
           <Pressable
-            style={styles.locationBannerBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Activar ubicación"
+            style={({ pressed }) => [
+              styles.locationBannerBtn,
+              { backgroundColor: c.action, opacity: pressed ? 0.7 : 1 },
+            ]}
             onPress={() => Linking.openSettings()}
           >
-            <Text style={styles.locationBannerBtnText}>Activar</Text>
+            <Text style={[styles.locationBannerBtnText, { color: c.onAction }]}>
+              Activar
+            </Text>
           </Pressable>
         </View>
       )}
 
-      {/* Bottom carousel */}
+      {/* Bottom panel */}
       {carouselPins.length > 0 && !zoomTooWide && (
-        <View style={[styles.carouselWrap, { paddingBottom: insets.bottom + spacing.lg }]}>
+        <Animated.View
+          entering={reduced ? undefined : FadeInDown.duration(280)}
+          style={[
+            styles.carouselWrap,
+            floatShadow,
+            {
+              paddingBottom: insets.bottom + 20,
+              backgroundColor: c.paper,
+              borderColor: c.rule,
+            },
+          ]}
+        >
+          <View style={[styles.grabber, { backgroundColor: c.rule }]} />
+          <Mono color={c.inkFaint} style={styles.panelCaption}>
+            MÁS CERCANOS
+          </Mono>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -423,71 +499,141 @@ function MapScreenInner() {
               return (
                 <Pressable
                   key={p.id}
-                  style={[styles.miniCard, isSelected && styles.miniCardActive]}
-                  onPress={() => selectPin(p)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isSelected }}
+                  accessibilityLabel={`${p.name}, ${badgeLabelFor(p.status)}, ${p.distanceKm} km`}
+                  style={[
+                    styles.miniCard,
+                    {
+                      backgroundColor: c.paperRaised,
+                      borderColor: isSelected ? c.ink : c.rule,
+                    },
+                  ]}
+                  onPress={() => {
+                    haptics.selection();
+                    selectPin(p);
+                  }}
                 >
                   {p.photo && (
-                    <Image source={{ uri: p.photo }} style={styles.miniImg} />
+                    <Image
+                      source={{ uri: p.photo }}
+                      style={[styles.miniImg, { backgroundColor: c.paperSunk }]}
+                    />
                   )}
                   <View style={styles.miniInfo}>
-                    <View style={styles.miniHeader}>
-                      <Text style={styles.miniName} numberOfLines={1}>
-                        {p.name}
-                      </Text>
+                    <View style={styles.miniBadge}>
                       <View
                         style={[
-                          styles.miniBadge,
+                          styles.miniDot,
                           { backgroundColor: colorFor(p.status) },
                         ]}
-                      >
-                        <Text style={styles.miniBadgeText}>
-                          {badgeLabelFor(p.status)}
-                        </Text>
-                      </View>
+                      />
+                      <Mono color={colorFor(p.status)}>
+                        {badgeLabelFor(p.status).toUpperCase()}
+                      </Mono>
                     </View>
-                    {p.breed && <Text style={styles.miniBreed}>{p.breed}</Text>}
+                    <Text
+                      style={[styles.miniName, { color: c.ink }]}
+                      numberOfLines={1}
+                    >
+                      {p.name}
+                    </Text>
+                    {p.breed && (
+                      <Text
+                        style={[styles.miniBreed, { color: c.inkMuted }]}
+                        numberOfLines={1}
+                      >
+                        {p.breed}
+                      </Text>
+                    )}
                     <View style={styles.miniMeta}>
                       <MaterialCommunityIcons
-                        name="map-marker"
+                        name="map-marker-outline"
                         size={12}
-                        color={colors.textMuted}
+                        color={c.inkFaint}
                       />
-                      <Text style={styles.miniDistance}>{p.distanceKm} km</Text>
+                      <Mono color={c.inkMuted}>{p.distanceKm} KM</Mono>
                     </View>
                   </View>
                   {p.status !== "sighting" && (
                     <Pressable
-                      style={styles.miniArrow}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Ver reporte de ${p.name}`}
+                      style={({ pressed }) => [
+                        styles.miniArrow,
+                        { borderColor: c.rule, opacity: pressed ? 0.6 : 1 },
+                      ]}
                       onPress={() =>
-                        router.push({ pathname: "/report/[id]", params: { id: p.id } })
+                        router.push({
+                          pathname: "/report/[id]",
+                          params: { id: p.id },
+                        })
                       }
                     >
-                      <MaterialCommunityIcons name="arrow-right" size={18} color={colors.primary} />
+                      <MaterialCommunityIcons
+                        name="arrow-right"
+                        size={20}
+                        color={c.ink}
+                      />
                     </Pressable>
                   )}
                 </Pressable>
               );
             })}
           </ScrollView>
-        </View>
+        </Animated.View>
       )}
 
       {/* FAB */}
       <Pressable
-        style={[styles.fab, { bottom: insets.bottom + 200 }]}
-        onPress={() => router.push("/found-dog")}
+        accessibilityRole="button"
+        accessibilityLabel="Reportar un perro encontrado"
+        style={({ pressed }) => [
+          styles.fab,
+          floatShadow,
+          {
+            bottom: insets.bottom + 200,
+            backgroundColor: c.trufa,
+            opacity: pressed ? 0.85 : 1,
+          },
+        ]}
+        onPress={() => {
+          haptics.tap();
+          router.push("/found-dog");
+        }}
       >
-        <MaterialCommunityIcons name="plus" size={26} color="#ffffff" />
+        <MaterialCommunityIcons name="plus" size={26} color={c.onTrufa} />
       </Pressable>
     </View>
   );
 }
 
+// Layout only: colours are applied inline from the theme palette.
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.background,
+  screen: { flex: 1 },
+  floatShadow: {
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
   },
+
+  // Error fallback
+  errorWrap: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+    gap: 10,
+  },
+  errorTitle: { fontFamily: fonts.display, fontSize: 24 },
+  errorMessage: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: "center",
+  },
+  errorStack: { textAlign: "center", letterSpacing: 0, lineHeight: 14 },
 
   // Markers
   markerWrap: {
@@ -495,12 +641,10 @@ const styles = StyleSheet.create({
     height: 42,
     borderRadius: 21,
     borderWidth: 3,
-    backgroundColor: "#ffffff",
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#000",
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.18,
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
     elevation: 4,
@@ -509,10 +653,7 @@ const styles = StyleSheet.create({
     transform: [{ scale: 1.15 }],
     borderWidth: 4,
   },
-  markerImg: {
-    width: "100%",
-    height: "100%",
-  },
+  markerImg: { width: "100%", height: "100%" },
 
   // Header
   header: {
@@ -520,213 +661,119 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    paddingHorizontal: spacing.md,
-    gap: spacing.sm,
+    paddingHorizontal: 16,
+    gap: 10,
   },
-  headerCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    backgroundColor: "rgba(255,255,255,0.96)",
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.sm,
-    shadowColor: "#000",
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
-  },
-  headerBack: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
+  headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  titlePill: {
+    flex: 1,
+    minHeight: 52,
+    borderRadius: 22,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
     justifyContent: "center",
   },
-  headerText: {
-    flex: 1,
+  headerTitle: { fontFamily: fonts.display, fontSize: 19, lineHeight: 24 },
+  headerSub: { marginTop: 2 },
+  chipsBacking: {
+    alignSelf: "flex-start",
+    maxWidth: "100%",
+    borderRadius: 26,
+    borderWidth: 1,
+    overflow: "hidden",
   },
-  headerTitle: {
-    fontFamily: fonts.heading,
-    fontSize: 17,
-    color: colors.onSurface,
-  },
-  headerSub: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textMuted,
-  },
-  chipsRow: {
-    gap: spacing.sm,
-  },
-  chip: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: 8,
-    borderRadius: radii.full,
-    backgroundColor: "rgba(255,255,255,0.96)",
-    shadowColor: "#000",
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
-  },
-  chipActive: {
-    backgroundColor: colors.primary,
-  },
-  chipText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.onSurface,
-  },
-  chipTextActive: {
-    color: "#ffffff",
-    fontFamily: fonts.bodySemiBold,
-  },
+  chipsScroll: { flexGrow: 0 },
+  chipsRow: { gap: 6, padding: 5, alignItems: "center" },
 
-  // Carousel
+  // Bottom panel
   carouselWrap: {
     position: "absolute",
     bottom: 0,
     left: 0,
     right: 0,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderTopWidth: 1,
+    paddingTop: 10,
   },
-  carouselContent: {
-    paddingHorizontal: spacing.md,
-    gap: spacing.sm + 2,
-  },
+  grabber: { alignSelf: "center", width: 40, height: 4, borderRadius: 2 },
+  panelCaption: { marginTop: 12, marginBottom: 10, paddingHorizontal: 20 },
+  carouselContent: { paddingHorizontal: 16, gap: 10 },
   miniCard: {
-    width: 280,
+    width: 288,
+    minHeight: 88,
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.sm + 2,
-    backgroundColor: "#ffffff",
-    borderRadius: radii.lg,
-    padding: spacing.sm + 2,
-    shadowColor: "#000",
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 6,
+    gap: 12,
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 12,
   },
-  miniCardActive: {
-    borderWidth: 2,
-    borderColor: colors.primary,
-  },
-  miniImg: {
-    width: 64,
-    height: 64,
-    borderRadius: radii.md,
-    backgroundColor: colors.surfaceContainerHigh,
-  },
-  miniInfo: {
-    flex: 1,
-  },
-  miniHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.xs + 2,
-  },
+  miniImg: { width: 64, height: 64, borderRadius: 14 },
+  miniInfo: { flex: 1 },
+  miniBadge: { flexDirection: "row", alignItems: "center", gap: 6 },
+  miniDot: { width: 6, height: 6, borderRadius: 3 },
   miniName: {
-    flex: 1,
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.onSurface,
-  },
-  miniBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: radii.full,
-  },
-  miniBadgeText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 9,
-    color: "#ffffff",
-  },
-  miniBreed: {
-    fontFamily: fonts.body,
-    fontSize: 11,
-    color: colors.textMuted,
+    fontFamily: fonts.display,
+    fontSize: 18,
+    lineHeight: 23,
     marginTop: 2,
   },
+  miniBreed: { fontFamily: fonts.body, fontSize: 12, lineHeight: 16 },
   miniMeta: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 3,
+    gap: 4,
     marginTop: 4,
   },
-  miniDistance: {
-    fontFamily: fonts.body,
-    fontSize: 11,
-    color: colors.textMuted,
-  },
   miniArrow: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colors.primaryContainer,
   },
 
   // Location banner
   locationBanner: {
     position: "absolute",
     top: "45%",
-    left: spacing.md,
-    right: spacing.md,
+    left: 16,
+    right: 16,
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.sm,
-    backgroundColor: "#ffffff",
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    shadowColor: "#000",
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
+    gap: 12,
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 16,
   },
-  locationBannerText: {
-    flex: 1,
-  },
-  locationBannerTitle: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.onSurface,
-  },
+  locationBannerText: { flex: 1 },
+  locationBannerTitle: { fontFamily: fonts.heading, fontSize: 15 },
   locationBannerDesc: {
     fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textMuted,
+    fontSize: 13,
+    lineHeight: 18,
     marginTop: 2,
   },
   locationBannerBtn: {
-    backgroundColor: colors.primary,
-    borderRadius: radii.full,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 8,
+    minHeight: 44,
+    borderRadius: 22,
+    paddingHorizontal: 18,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  locationBannerBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
-    color: "#ffffff",
-  },
+  locationBannerBtnText: { fontFamily: fonts.heading, fontSize: 14 },
 
   // FAB
   fab: {
     position: "absolute",
-    right: spacing.lg,
+    right: 20,
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: colors.primary,
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 8,
   },
 });

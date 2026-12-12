@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import {
   View,
   StyleSheet,
@@ -14,7 +14,7 @@ import DateTimePicker, {
   DateTimePickerAndroid,
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
-import { colors, fonts, spacing, radii } from "../theme";
+import { fonts, spacing, useAppTheme, type Palette } from "../theme";
 import { usePreferencesStore } from "../store/preferences";
 
 type Mode = "date" | "datetime";
@@ -54,6 +54,8 @@ export function DatePickerField({
   containerStyle,
   mode = "date",
 }: Props) {
+  const { mode: themeMode, c } = useAppTheme();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const locale = usePreferencesStore((s) => s.locale);
   const insets = useSafeAreaInsets();
   const [iosOpen, setIosOpen] = useState(false);
@@ -63,7 +65,7 @@ export function DatePickerField({
     locale === "en" ? "en-US" : "es-CL",
     mode === "datetime"
       ? { dateStyle: "medium", timeStyle: "short" }
-      : { dateStyle: "long" }
+      : { dateStyle: "long" },
   );
 
   const formatted = value ? formatter.format(value) : undefined;
@@ -118,7 +120,7 @@ export function DatePickerField({
     <View style={[styles.wrap, containerStyle]}>
       {label && (
         <Text style={styles.label}>
-          {label}
+          {label.toUpperCase()}
           {required && <Text style={styles.required}> *</Text>}
         </Text>
       )}
@@ -127,16 +129,9 @@ export function DatePickerField({
         onPress={handleTrigger}
         style={[styles.trigger, !!error && styles.triggerError]}
       >
-        <MaterialCommunityIcons
-          name="calendar"
-          size={20}
-          color={colors.textMuted}
-        />
+        <MaterialCommunityIcons name="calendar" size={20} color={c.inkMuted} />
         <Text
-          style={[
-            styles.triggerText,
-            !formatted && styles.triggerPlaceholder,
-          ]}
+          style={[styles.triggerText, !formatted && styles.triggerPlaceholder]}
           numberOfLines={1}
         >
           {formatted ?? placeholder}
@@ -144,7 +139,7 @@ export function DatePickerField({
         <MaterialCommunityIcons
           name="chevron-down"
           size={22}
-          color={colors.textMuted}
+          color={c.inkMuted}
         />
       </Pressable>
 
@@ -172,9 +167,7 @@ export function DatePickerField({
                 </Pressable>
                 <Text style={styles.sheetTitle}>{label ?? placeholder}</Text>
                 <Pressable onPress={confirmIOS} hitSlop={8}>
-                  <Text
-                    style={[styles.sheetAction, styles.sheetActionPrimary]}
-                  >
+                  <Text style={[styles.sheetAction, styles.sheetActionPrimary]}>
                     {confirmLabel}
                   </Text>
                 </Pressable>
@@ -188,8 +181,8 @@ export function DatePickerField({
                 minimumDate={minimumDate}
                 locale={locale === "en" ? "en-US" : "es-CL"}
                 onChange={(_e, date) => date && setIosDraft(date)}
-                themeVariant="light"
-                textColor={colors.onSurface}
+                themeVariant={themeMode}
+                textColor={c.ink}
               />
             </View>
           </View>
@@ -199,84 +192,86 @@ export function DatePickerField({
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: {
-    gap: spacing.xs + 2,
-  },
-  label: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 13,
-    color: colors.onSurface,
-  },
-  required: {
-    color: colors.error,
-  },
-  trigger: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm + 2,
-    height: 50,
-    paddingHorizontal: spacing.md,
-    backgroundColor: colors.surfaceContainerLow,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: "transparent",
-  },
-  triggerError: {
-    borderColor: colors.error,
-  },
-  triggerText: {
-    flex: 1,
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.onSurface,
-  },
-  triggerPlaceholder: {
-    color: colors.textMuted,
-  },
-  errorText: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.error,
-  },
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.45)",
-    justifyContent: "flex-end",
-  },
-  sheet: {
-    backgroundColor: "#ffffff",
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
-    paddingTop: spacing.sm,
-  },
-  grabber: {
-    alignSelf: "center",
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.outlineVariant,
-    marginBottom: spacing.sm,
-  },
-  sheetHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-  },
-  sheetTitle: {
-    fontFamily: fonts.heading,
-    fontSize: 15,
-    color: colors.onSurface,
-  },
-  sheetAction: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 15,
-    color: colors.textMuted,
-  },
-  sheetActionPrimary: {
-    color: colors.primary,
-    fontFamily: fonts.bodySemiBold,
-  },
-});
+const makeStyles = (c: Palette) =>
+  StyleSheet.create({
+    wrap: {
+      gap: 8,
+    },
+    label: {
+      fontFamily: fonts.mono,
+      fontSize: 10,
+      letterSpacing: 1.4,
+      color: c.inkMuted,
+    },
+    required: {
+      color: c.lost,
+    },
+    trigger: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm + 2,
+      height: 56,
+      paddingHorizontal: spacing.md,
+      backgroundColor: c.paperRaised,
+      borderRadius: 16,
+      borderWidth: 1.5,
+      borderColor: c.rule,
+    },
+    triggerError: {
+      borderColor: c.lost,
+    },
+    triggerText: {
+      flex: 1,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 16,
+      color: c.ink,
+    },
+    triggerPlaceholder: {
+      color: c.inkFaint,
+    },
+    errorText: {
+      fontFamily: fonts.body,
+      fontSize: 12,
+      color: c.lost,
+    },
+    backdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.45)",
+      justifyContent: "flex-end",
+    },
+    sheet: {
+      backgroundColor: c.paper,
+      borderTopLeftRadius: 28,
+      borderTopRightRadius: 28,
+      paddingTop: spacing.sm,
+    },
+    grabber: {
+      alignSelf: "center",
+      width: 40,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: c.rule,
+      marginBottom: spacing.sm,
+    },
+    sheetHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.sm,
+    },
+    sheetTitle: {
+      fontFamily: fonts.heading,
+      fontSize: 15,
+      color: c.ink,
+    },
+    sheetAction: {
+      fontFamily: fonts.bodyMedium,
+      fontSize: 15,
+      color: c.inkMuted,
+    },
+    sheetActionPrimary: {
+      color: c.trufaDeep,
+      fontFamily: fonts.bodySemiBold,
+    },
+  });

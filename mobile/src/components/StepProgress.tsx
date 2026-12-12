@@ -1,8 +1,11 @@
 import React from "react";
 import { View, StyleSheet } from "react-native";
 import { Text } from "react-native-paper";
-import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
-import { colors, fonts, spacing } from "../theme";
+import Animated, {
+  useAnimatedStyle,
+  withTiming,
+} from "react-native-reanimated";
+import { fonts, useAppTheme } from "../theme";
 
 type Props = {
   variant?: "bar" | "stepped";
@@ -11,7 +14,13 @@ type Props = {
   labels?: string[];
 };
 
-export function StepProgress({ variant = "bar", current, total, labels }: Props) {
+export function StepProgress({
+  variant = "bar",
+  current,
+  total,
+  labels,
+}: Props) {
+  const { c } = useAppTheme();
   if (variant === "stepped") {
     return (
       <View style={styles.steppedWrap}>
@@ -23,7 +32,7 @@ export function StepProgress({ variant = "bar", current, total, labels }: Props)
                 key={i}
                 style={[
                   styles.steppedBar,
-                  filled ? styles.steppedBarActive : styles.steppedBarIdle,
+                  { backgroundColor: filled ? c.trufa : c.rule },
                 ]}
               />
             );
@@ -38,10 +47,10 @@ export function StepProgress({ variant = "bar", current, total, labels }: Props)
                   key={i}
                   style={[
                     styles.label,
-                    { color: active ? colors.primary : colors.textMuted },
+                    { color: active ? c.trufaDeep : c.inkFaint },
                   ]}
                 >
-                  {l}
+                  {l.toUpperCase()}
                 </Text>
               );
             })}
@@ -57,13 +66,16 @@ export function StepProgress({ variant = "bar", current, total, labels }: Props)
 }
 
 function BarProgress({ pct }: { pct: number }) {
+  const { c } = useAppTheme();
   const animatedStyle = useAnimatedStyle(() => ({
     width: withTiming(`${pct}%`, { duration: 300 }),
   }));
 
   return (
-    <View style={styles.barTrack}>
-      <Animated.View style={[styles.barFill, animatedStyle]} />
+    <View style={[styles.barTrack, { backgroundColor: c.rule }]}>
+      <Animated.View
+        style={[styles.barFill, { backgroundColor: c.trufa }, animatedStyle]}
+      />
     </View>
   );
 }
@@ -71,15 +83,13 @@ function BarProgress({ pct }: { pct: number }) {
 const styles = StyleSheet.create({
   // Bar variant
   barTrack: {
-    height: 6,
-    backgroundColor: colors.surfaceContainer,
-    borderRadius: 3,
+    height: 4,
+    borderRadius: 2,
     overflow: "hidden",
   },
   barFill: {
     height: "100%",
-    backgroundColor: colors.primary,
-    borderRadius: 3,
+    borderRadius: 2,
   },
   // Stepped variant
   steppedWrap: {
@@ -94,20 +104,15 @@ const styles = StyleSheet.create({
     height: 4,
     borderRadius: 2,
   },
-  steppedBarActive: {
-    backgroundColor: colors.primary,
-  },
-  steppedBarIdle: {
-    backgroundColor: colors.surfaceContainer,
-  },
   labelsRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     paddingHorizontal: 4,
   },
   label: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 11,
+    fontFamily: fonts.mono,
+    fontSize: 9,
+    letterSpacing: 1.2,
     flex: 1,
     textAlign: "center",
   },
