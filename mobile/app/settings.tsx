@@ -1,14 +1,25 @@
 import React from "react";
-import { View, StyleSheet, ScrollView, Pressable, Alert } from "react-native";
-import { Text } from "react-native-paper";
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
-import { ScreenHeader } from "../src/components/ScreenHeader";
-import { SectionCard } from "../src/components/SectionCard";
-import { SettingsRow } from "../src/components/SettingsRow";
-import { Toggle } from "../src/components/Toggle";
+import {
+  Button,
+  Mono,
+  TopBar,
+  type IconName,
+} from "../src/components/passport";
+import { Switch } from "../src/components/passport/form";
 import {
   usePreferencesStore,
   NotificationPrefs,
@@ -16,7 +27,8 @@ import {
 import { useAuthStore } from "../src/store/auth";
 import { notificationsApi } from "../src/api/notifications";
 import { http } from "../src/api/http";
-import { colors, fonts, spacing, radii } from "../src/theme";
+import { fonts, useAppTheme } from "../src/theme";
+import { haptics } from "../src/lib/haptics";
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -44,14 +56,21 @@ export default function SettingsScreen() {
   const [radius, setRadius] = React.useState(10);
 
   React.useEffect(() => {
-    notificationsApi.getSettings().then((s) => {
-      if (!s) return;
-      if (s.lostAlertsRadiusKm) setRadius(s.lostAlertsRadiusKm);
-      if (s.nearbyEnabled !== undefined) setNotificationPref("nearby", s.nearbyEnabled);
-      if (s.matchesEnabled !== undefined) setNotificationPref("matches", s.matchesEnabled);
-      if (s.sightingsEnabled !== undefined) setNotificationPref("sightings", s.sightingsEnabled);
-      if (s.emailEnabled !== undefined) setNotificationPref("emailDigest", s.emailEnabled);
-    }).catch(() => {});
+    notificationsApi
+      .getSettings()
+      .then((s) => {
+        if (!s) return;
+        if (s.lostAlertsRadiusKm) setRadius(s.lostAlertsRadiusKm);
+        if (s.nearbyEnabled !== undefined)
+          setNotificationPref("nearby", s.nearbyEnabled);
+        if (s.matchesEnabled !== undefined)
+          setNotificationPref("matches", s.matchesEnabled);
+        if (s.sightingsEnabled !== undefined)
+          setNotificationPref("sightings", s.sightingsEnabled);
+        if (s.emailEnabled !== undefined)
+          setNotificationPref("emailDigest", s.emailEnabled);
+      })
+      .catch(() => {});
   }, []);
 
   const handleRadiusChange = () => {
@@ -79,7 +98,9 @@ export default function SettingsScreen() {
         onPress: async () => {
           try {
             const projectId = Constants.expoConfig?.extra?.eas?.projectId;
-            const pushToken = await Notifications.getExpoPushTokenAsync({ projectId });
+            const pushToken = await Notifications.getExpoPushTokenAsync({
+              projectId,
+            });
             await http("/notifications/push-token", {
               method: "DELETE",
               body: JSON.stringify({ token: pushToken.data }),
@@ -100,223 +121,286 @@ export default function SettingsScreen() {
       [
         { text: "Cancelar", style: "cancel" },
         { text: "Eliminar", style: "destructive" },
-      ]
+      ],
     );
   };
 
-  return (
-    <View style={styles.screen}>
-      <ScreenHeader title="Ajustes" />
+  const { c } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const soon = () =>
+    Alert.alert("Próximamente", "Esta sección está en desarrollo.");
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        {/* Cuenta */}
-        <Text style={styles.sectionLabel}>CUENTA</Text>
-        <SectionCard padding={spacing.sm + 2}>
-          <SettingsRow
+  return (
+    <View style={[styles.screen, { backgroundColor: c.paper }]}>
+      <TopBar onBack={() => router.back()} />
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: insets.bottom + 40 },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <Text
+          accessibilityRole="header"
+          style={[styles.title, { color: c.ink }]}
+        >
+          Ajustes
+        </Text>
+
+        <Section label="Cuenta">
+          <Row
             icon="account-outline"
             label="Editar perfil"
             sublabel="Nombre, foto, contacto"
             onPress={() => router.push("/profile/edit")}
           />
-          <SettingsRow
+          <Row
             icon="lock-outline"
-            iconColor={colors.secondary}
             label="Seguridad"
             sublabel="Contraseña, autenticación"
-            onPress={() => Alert.alert("Próximamente", "Esta sección está en desarrollo.")}
+            onPress={soon}
           />
-          <SettingsRow
+          <Row
             icon="shield-outline"
-            iconColor={colors.tertiary}
             label="Privacidad"
             sublabel="Datos compartidos"
-            divider={false}
-            onPress={() => Alert.alert("Próximamente", "Esta sección está en desarrollo.")}
+            onPress={soon}
+            last
           />
-        </SectionCard>
+        </Section>
 
-        {/* Notificaciones */}
-        <Text style={styles.sectionLabel}>NOTIFICACIONES</Text>
-        <SectionCard padding={spacing.sm + 2}>
-          <NotifRow
+        <Section label="Notificaciones">
+          <SwitchRow
             label="Alertas cercanas"
-            sub="Perros perdidos en tu zona"
+            sublabel="Perros perdidos en tu zona"
             value={notifications.nearby}
             onChange={(v) => handleNotifPref("nearby", v)}
           />
-          <NotifRow
+          <SwitchRow
             label="Coincidencias"
-            sub="Posibles matches con tu perro"
+            sublabel="Posibles matches con tu perro"
             value={notifications.matches}
             onChange={(v) => handleNotifPref("matches", v)}
           />
-          <NotifRow
+          <SwitchRow
             label="Avistamientos"
-            sub="Reportes en tu radio"
+            sublabel="Reportes en tu radio"
             value={notifications.sightings}
             onChange={(v) => handleNotifPref("sightings", v)}
           />
-          <NotifRow
+          <SwitchRow
             label="Resumen por email"
-            sub="Newsletter semanal"
+            sublabel="Newsletter semanal"
             value={notifications.emailDigest}
             onChange={(v) => handleNotifPref("emailDigest", v)}
             last
           />
-        </SectionCard>
+        </Section>
 
-        {/* Ubicación */}
-        <Text style={styles.sectionLabel}>UBICACIÓN</Text>
-        <SectionCard padding={spacing.sm + 2}>
-          <SettingsRow
+        <Section label="Ubicación">
+          <Row
             icon="map-marker-outline"
             label="Acceso de ubicación"
-            rightLabel="Activado"
-            rightLabelColor={colors.tertiary}
-            showChevron={false}
-            onPress={() => Alert.alert("Permisos", "Gestiona los permisos en los ajustes del dispositivo.")}
+            value="Activado"
+            valueColor={c.safe}
+            hideArrow
+            onPress={() =>
+              Alert.alert(
+                "Permisos",
+                "Gestiona los permisos en los ajustes del dispositivo.",
+              )
+            }
           />
-          <SettingsRow
-            icon="map-marker-radius"
-            iconColor={colors.secondary}
+          <Row
+            icon="map-marker-radius-outline"
             label="Radio de alertas"
-            rightLabel={`${radius} km`}
-            divider={false}
+            value={`${radius} km`}
             onPress={handleRadiusChange}
+            last
           />
-        </SectionCard>
+        </Section>
 
-        {/* Soporte */}
-        <Text style={styles.sectionLabel}>SOPORTE</Text>
-        <SectionCard padding={spacing.sm + 2}>
-          <SettingsRow
+        <Section label="Soporte">
+          <Row
             icon="help-circle-outline"
-            iconColor={colors.accentAmber}
             label="Centro de ayuda"
             onPress={() => Alert.alert("Ayuda", "Pronto disponible.")}
           />
-          <SettingsRow
+          <Row
             icon="email-outline"
-            iconColor={colors.secondary}
             label="Contáctanos"
             sublabel="hola@peanut.app"
-            divider={false}
             onPress={() => Alert.alert("Contacto", "hola@peanut.app")}
+            last
           />
-        </SectionCard>
+        </Section>
 
-        {/* Zona de peligro */}
-        <Text style={[styles.sectionLabel, styles.dangerLabel]}>ZONA DE PELIGRO</Text>
-        <SectionCard padding={spacing.sm + 2}>
-          <SettingsRow
+        <Section label="Zona de peligro" danger>
+          <Row
             icon="trash-can-outline"
-            iconColor={colors.error}
             label="Eliminar cuenta"
             sublabel="Acción irreversible"
-            destructive
-            divider={false}
+            danger
             onPress={handleDeleteAccount}
+            last
           />
-        </SectionCard>
+        </Section>
 
-        <Pressable style={styles.logoutBtn} onPress={handleLogout}>
-          <Text style={styles.logoutText}>Cerrar sesión</Text>
-        </Pressable>
+        <Button
+          label="Cerrar sesión"
+          icon="logout"
+          variant="danger"
+          onPress={handleLogout}
+          style={styles.logout}
+        />
 
-        <Text style={styles.version}>Trufa ID v0.1.0</Text>
+        <Mono color={c.inkFaint} style={styles.version}>
+          TRUFA ID V0.1.0
+        </Mono>
       </ScrollView>
     </View>
   );
 }
 
-function NotifRow({
+function Section({
   label,
-  sub,
+  danger,
+  children,
+}: {
+  label: string;
+  danger?: boolean;
+  children: React.ReactNode;
+}) {
+  const { c } = useAppTheme();
+  return (
+    <View style={styles.section}>
+      <Mono color={danger ? c.lost : c.trufaDeep}>{label.toUpperCase()}</Mono>
+      <View style={[styles.sectionBody, { borderColor: c.rule }]}>
+        {children}
+      </View>
+    </View>
+  );
+}
+
+function Row({
+  icon,
+  label,
+  sublabel,
+  value,
+  valueColor,
+  onPress,
+  danger,
+  hideArrow,
+  last,
+}: {
+  icon: IconName;
+  label: string;
+  sublabel?: string;
+  value?: string;
+  valueColor?: string;
+  onPress: () => void;
+  danger?: boolean;
+  hideArrow?: boolean;
+  last?: boolean;
+}) {
+  const { c } = useAppTheme();
+  const fg = danger ? c.lost : c.ink;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[label, value, sublabel].filter(Boolean).join(". ")}
+      onPress={() => {
+        haptics.tap();
+        onPress();
+      }}
+      style={({ pressed }) => [
+        styles.row,
+        {
+          borderColor: c.rule,
+          borderBottomWidth: last ? 0 : 1,
+          opacity: pressed ? 0.6 : 1,
+        },
+      ]}
+    >
+      <MaterialCommunityIcons
+        name={icon}
+        size={22}
+        color={danger ? c.lost : c.inkMuted}
+      />
+      <View style={styles.rowText}>
+        <Text style={[styles.rowLabel, { color: fg }]}>{label}</Text>
+        {!!sublabel && (
+          <Text style={[styles.rowSub, { color: c.inkMuted }]}>{sublabel}</Text>
+        )}
+      </View>
+      {!!value && (
+        <Text style={[styles.rowValue, { color: valueColor ?? c.ink }]}>
+          {value.toUpperCase()}
+        </Text>
+      )}
+      {!hideArrow && (
+        <MaterialCommunityIcons
+          name="arrow-right"
+          size={18}
+          color={c.inkFaint}
+        />
+      )}
+    </Pressable>
+  );
+}
+
+function SwitchRow({
+  label,
+  sublabel,
   value,
   onChange,
   last,
 }: {
   label: string;
-  sub: string;
+  sublabel: string;
   value: boolean;
   onChange: (v: boolean) => void;
   last?: boolean;
 }) {
+  const { c } = useAppTheme();
   return (
-    <View style={[notifStyles.row, !last && notifStyles.divider]}>
-      <View style={{ flex: 1 }}>
-        <Text style={notifStyles.label}>{label}</Text>
-        <Text style={notifStyles.sub}>{sub}</Text>
+    <View
+      style={[
+        styles.row,
+        { borderColor: c.rule, borderBottomWidth: last ? 0 : 1 },
+      ]}
+    >
+      <View style={styles.rowText}>
+        <Text style={[styles.rowLabel, { color: c.ink }]}>{label}</Text>
+        <Text style={[styles.rowSub, { color: c.inkMuted }]}>{sublabel}</Text>
       </View>
-      <Toggle value={value} onValueChange={onChange} />
+      <Switch value={value} onValueChange={onChange} label={label} />
     </View>
   );
 }
 
-const notifStyles = StyleSheet.create({
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  content: { paddingHorizontal: 24, paddingTop: 8 },
+  title: { fontFamily: fonts.display, fontSize: 40, lineHeight: 46 },
+  section: { marginTop: 34, gap: 6 },
+  sectionBody: { borderTopWidth: 1, borderBottomWidth: 1 },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.md,
-    paddingVertical: spacing.md - 2,
+    gap: 14,
+    minHeight: 68,
+    paddingVertical: 12,
   },
-  divider: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.outlineVariant,
-  },
-  label: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 15,
-    color: colors.onSurface,
-  },
-  sub: {
+  rowText: { flex: 1 },
+  rowLabel: { fontFamily: fonts.bodySemiBold, fontSize: 16 },
+  rowSub: {
     fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textMuted,
+    fontSize: 13,
+    lineHeight: 18,
     marginTop: 2,
   },
-});
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    padding: spacing.lg,
-    gap: spacing.sm,
-    paddingBottom: spacing.xxl,
-  },
-  sectionLabel: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 11,
-    color: colors.textMuted,
-    letterSpacing: 0.8,
-    marginTop: spacing.md,
-    marginBottom: 2,
-    paddingHorizontal: spacing.sm,
-  },
-  dangerLabel: {
-    color: colors.error,
-  },
-  logoutBtn: {
-    paddingVertical: 14,
-    borderRadius: radii.md,
-    borderWidth: 1.5,
-    borderColor: colors.error,
-    alignItems: "center",
-    marginTop: spacing.md,
-  },
-  logoutText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.error,
-  },
-  version: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.textMuted,
-    textAlign: "center",
-    marginTop: spacing.sm,
-  },
+  rowValue: { fontFamily: fonts.monoMedium, fontSize: 12, letterSpacing: 1 },
+  logout: { marginTop: 36 },
+  version: { textAlign: "center", marginTop: 20 },
 });
