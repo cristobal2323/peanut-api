@@ -1,10 +1,12 @@
 import 'dotenv/config';
-import { PrismaClient } from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
+import { breed, color } from '../src/db/schema';
+
+// Carga (o actualiza) los catálogos de razas y colores. Se puede ejecutar las veces que haga falta.
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-const prisma = new PrismaClient({ adapter: new PrismaPg(pool as any) });
+const db = drizzle(pool);
 
 const breeds: { slug: string; nameEs: string; nameEn: string }[] = [
   { slug: 'mestizo', nameEs: 'Mestizo', nameEn: 'Mixed breed' },
@@ -136,21 +138,22 @@ const colors: { slug: string; nameEs: string; nameEn: string; hex?: string }[] =
 async function main() {
   console.log('Seeding breeds...');
   for (const b of breeds) {
-    await prisma.breed.upsert({
-      where: { slug: b.slug },
-      update: { nameEs: b.nameEs, nameEn: b.nameEn },
-      create: b,
-    });
+    await db
+      .insert(breed)
+      .values(b)
+      .onConflictDoUpdate({ target: breed.slug, set: { nameEs: b.nameEs, nameEn: b.nameEn } });
   }
   console.log(`Seeded ${breeds.length} breeds.`);
 
   console.log('Seeding colors...');
   for (const c of colors) {
-    await prisma.color.upsert({
-      where: { slug: c.slug },
-      update: { nameEs: c.nameEs, nameEn: c.nameEn, hex: c.hex ?? null },
-      create: c,
-    });
+    await db
+      .insert(color)
+      .values(c)
+      .onConflictDoUpdate({
+        target: color.slug,
+        set: { nameEs: c.nameEs, nameEn: c.nameEn, hex: c.hex ?? null },
+      });
   }
   console.log(`Seeded ${colors.length} colors.`);
 }
@@ -158,8 +161,6 @@ async function main() {
 main()
   .catch((err) => {
     console.error(err);
-    process.exit(1);
+    process.exitCode = 1;
   })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+  .finally(() => pool.end());

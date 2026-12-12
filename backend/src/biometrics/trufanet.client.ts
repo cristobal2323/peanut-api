@@ -57,6 +57,19 @@ export class TrufaNetClient {
     return blob;
   }
 
+  /** Versión del modelo que está sirviendo TrufaNet ahora mismo. */
+  async currentModelVersion(): Promise<string> {
+    const res = await fetch(`${this.baseUrl}/health`, { signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) {
+      throw new Error(`TrufaNet respondió ${res.status} en /health`);
+    }
+    const data = (await res.json()) as { model_version?: string };
+    if (!data.model_version) {
+      throw new Error('TrufaNet no informó la versión del modelo');
+    }
+    return data.model_version;
+  }
+
   async embedFromUrl(imageUrl: string, lang?: string): Promise<NoseEmbeddingResult> {
     const image = await this.downloadImage(imageUrl, lang);
     const form = new FormData();

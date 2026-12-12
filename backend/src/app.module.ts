@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
-import { EventEmitterModule } from '@nestjs/event-emitter';
 import type { SignOptions } from 'jsonwebtoken';
-import { PrismaModule } from './prisma/prisma.module';
+import { DbModule } from './db/db.module';
+import { QueueModule } from './queue/queue.module';
 import { JwtAuthGuard } from './auth/jwt-auth.guard';
 import { MailModule } from './mail/mail.module';
 import { UsersModule } from './users/users.module';
@@ -21,8 +21,8 @@ const jwtExpiresIn: SignOptions['expiresIn'] =
 
 @Module({
   imports: [
-    EventEmitterModule.forRoot(),
-    PrismaModule,
+    DbModule,
+    QueueModule,
     JwtModule.register({
       global: true,
       secret: process.env.JWT_SECRET || 'dev-secret',

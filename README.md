@@ -6,7 +6,7 @@ Plataforma de identificacion y busqueda de perros perdidos. Monorepo con backend
 
 ```
 peanut/
-├── backend/    # API REST (NestJS + Prisma + PostgreSQL)
+├── backend/    # API REST (NestJS + Drizzle + PostgreSQL)
 ├── mobile/     # App movil (Expo + React Native)
 └── ml/         # TrufaNet: modelo biometrico de trufas (PyTorch). Ver ml/README.md
 ```
@@ -46,12 +46,14 @@ SMTP_PASS=tu_clave
 EMAIL_FROM="Peanut <no-reply@peanut.com>"
 ```
 
-Genera el cliente Prisma y aplica migraciones:
+Aplica las migraciones y carga los catalogos de razas y colores:
 
 ```bash
-npm run prisma:generate
-npm run prisma:migrate
+npm run db:migrate
+npm run db:seed
 ```
+
+La base necesita las extensiones `vector` (pgvector) y `postgis`; las migraciones las instalan. Requiere Node 22.12 o superior.
 
 Levanta el servidor de desarrollo:
 
@@ -80,8 +82,11 @@ Configura `EXPO_PUBLIC_API_URL` apuntando a tu backend (en desarrollo, `http://l
 | `npm run start:dev` | Servidor de desarrollo con hot-reload |
 | `npm run build` | Compilar TypeScript |
 | `npm start` | Servidor en produccion |
-| `npm run prisma:generate` | Generar cliente Prisma |
-| `npm run prisma:migrate` | Aplicar migraciones |
+| `npm run db:migrate` | Aplicar migraciones pendientes |
+| `npm run db:generate` | Crear una migracion a partir de cambios en `src/db/schema.ts` |
+| `npm run db:seed` | Cargar razas y colores |
+| `npm run noseprints:reembed` | Regenerar huellas de trufa tras cambiar de modelo |
+| `npm run smoke` | Prueba de humo del API (solo contra una base de pruebas) |
 
 ### Mobile (`mobile/`)
 
@@ -94,7 +99,7 @@ Configura `EXPO_PUBLIC_API_URL` apuntando a tu backend (en desarrollo, `http://l
 
 ## Stack
 
-- **Backend:** NestJS 11, Prisma 7, PostgreSQL + pgvector, JWT, Nodemailer
+- **Backend:** NestJS 11, Drizzle ORM, PostgreSQL + pgvector + PostGIS, pg-boss (cola de trabajos), JWT, Nodemailer
 - **ML:** PyTorch (ResNet18 + ArcFace), FastAPI, MLflow
 - **Mobile:** Expo 58, React Native 0.88, React Query, Zustand, React Native Paper
 

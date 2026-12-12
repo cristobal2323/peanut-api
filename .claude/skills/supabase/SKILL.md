@@ -1,7 +1,7 @@
 ---
 name: supabase
 description: Manage the Supabase database — run queries, inspect tables, manage migrations, check status, and handle RLS policies. Use when the user asks about database operations, schema changes, data inspection, or Supabase management.
-allowed-tools: Bash(supabase:*) Bash(npx prisma:*) Bash(npm run prisma:*)
+allowed-tools: Bash(supabase:*)
 argument-hint: [action] [details]
 ---
 
@@ -11,9 +11,10 @@ You are managing the Supabase PostgreSQL database for the Trufa ID (Peanut) proj
 
 ## Project Context
 
-- **ORM:** Prisma 7 with PostgreSQL adapter (`@prisma/adapter-pg`)
-- **Schema:** `backend/prisma/schema.prisma`
-- **Migrations:** Managed via Prisma (`npm run prisma:migrate` from `backend/`)
+- **ORM:** Drizzle ORM over `pg`
+- **Schema:** `backend/src/db/schema.ts`
+- **Migrations:** SQL files in `backend/drizzle/`, applied with `npm run db:migrate` from `backend/`
+- **Other schemas:** `extensions` (PostGIS), `pgboss` (job queue), `drizzle` (migration log)
 - **Connection:** Uses `DATABASE_URL` and `DIRECT_URL` from `backend/.env`
 
 ## Connection
@@ -34,7 +35,7 @@ Parse `$ARGUMENTS` to determine what the user wants. Common patterns:
 supabase db query --linked -o table "SELECT * FROM \"User\" LIMIT 10;"
 ```
 
-**IMPORTANT:** Prisma maps models to table names matching the model name exactly (e.g., model `User` -> table `"User"`). Always quote table names in SQL since they use PascalCase.
+**IMPORTANT:** Table names are PascalCase and match the model name exactly (e.g. `"User"`), a convention inherited from the original Prisma schema. Always quote table names in SQL since they use PascalCase.
 
 ### Schema / Tables
 - "tables" or "schema" — List all tables and their columns
@@ -52,21 +53,18 @@ supabase db query --linked -o table "SELECT relname AS table, n_live_tup AS row_
 ```
 
 ### Migrations
-- "migrate" or "migration" — Run or create Prisma migrations
+- "migrate" or "migration" — Run or create Drizzle migrations
 - Always run from `backend/` directory
 
 ```bash
-# Generate Prisma client after schema changes
-cd backend && npm run prisma:generate
+# Create a migration after editing src/db/schema.ts
+cd backend && npm run db:generate -- --name <migration_name>
 
-# Create and apply a new migration
-cd backend && npx prisma migrate dev --name <migration_name>
+# Apply pending migrations (writes to the database - confirm with user)
+cd backend && npm run db:migrate
 
-# Check migration status
-cd backend && npx prisma migrate status
-
-# Reset database (DESTRUCTIVE - always confirm with user)
-cd backend && npx prisma migrate reset
+# Applied migrations
+supabase db query --linked -o table "SELECT id, hash, created_at FROM drizzle.__drizzle_migrations ORDER BY id;"
 ```
 
 ### RLS Policies (Row Level Security)
@@ -110,7 +108,7 @@ supabase functions list --project-ref <ref>
 supabase functions deploy <function-name> --project-ref <ref>
 ```
 
-## Key Tables (from Prisma schema)
+## Key Tables
 
 | Table | Description |
 |-------|-------------|
@@ -133,7 +131,7 @@ supabase functions deploy <function-name> --project-ref <ref>
 
 1. **READ operations** are always safe to execute immediately.
 2. **WRITE operations** (INSERT, UPDATE, DELETE) — always show the SQL to the user and ask for confirmation before executing.
-3. **DESTRUCTIVE operations** (DROP, TRUNCATE, `prisma migrate reset`) — warn the user clearly and require explicit confirmation.
+3. **DESTRUCTIVE operations** (DROP, TRUNCATE) — warn the user clearly and require explicit confirmation.
 4. **Never expose** connection strings, passwords, or API keys in output.
 5. When unsure about the project ref, run `supabase projects list` to find it.
 

@@ -1,13 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import Expo, { ExpoPushMessage } from 'expo-server-sdk';
-import { PrismaService } from '../prisma/prisma.service';
+import { eq } from 'drizzle-orm';
+import { Database, InjectDb } from '../db';
+import { deviceToken, notificationSettings } from '../db/schema';
 import { t, MessageKey } from '../i18n/messages';
 
 @Injectable()
 export class ExpoPushService {
   private readonly expo = new Expo();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(@InjectDb() private readonly db: Database) {}
 
   async sendToUser(
     userId: string,
@@ -17,14 +19,12 @@ export class ExpoPushService {
       data?: Record<string, unknown>;
     },
   ) {
-    const settings = await this.prisma.notificationSettings.findUnique({
-      where: { userId },
+    const settings = await this.db.query.notificationSettings.findFirst({
+      where: eq(notificationSettings.userId, userId),
     });
     if (settings && !settings.pushEnabled) return;
 
-    const tokens = await this.prisma.deviceToken.findMany({
-      where: { userId },
-    });
+    const tokens = await this.db.select().from(deviceToken).where(eq(deviceToken.userId, userId));
     if (tokens.length === 0) return;
 
     const messages: ExpoPushMessage[] = tokens
@@ -39,13 +39,10 @@ export class ExpoPushService {
 
     if (messages.length === 0) return;
 
+    // Si Expo falla se propaga el error: el trabajo de la cola lo reintenta más tarde.
     const chunks = this.expo.chunkPushNotifications(messages);
     for (const chunk of chunks) {
-      try {
-        await this.expo.sendPushNotificationsAsync(chunk);
-      } catch (err) {
-        console.error('Expo push chunk error:', err);
-      }
+      await this.expo.sendPushNotificationsAsync(chunk);
     }
   }
 }
