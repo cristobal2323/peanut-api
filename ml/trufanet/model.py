@@ -68,8 +68,22 @@ class ArcFaceHead(nn.Module):
         return self.scale * torch.where(target, with_margin, cosine)
 
 
-def build_transforms(image_size: int = 224, train: bool = False) -> transforms.Compose:
+def build_transforms(image_size: int = 224, train: bool = False, augment: str = "base") -> transforms.Compose:
     normalize = transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD)
+    if train and augment == "strong":
+        # Simula capturas reales de celular: encuadre variable, ángulo, luz, desenfoque y
+        # oclusiones parciales. Sigue sin flip horizontal (un espejo sería otra identidad).
+        return transforms.Compose([
+            transforms.RandomResizedCrop(image_size, scale=(0.5, 1.0), ratio=(0.8, 1.25)),
+            transforms.RandomRotation(20),
+            transforms.RandomPerspective(distortion_scale=0.2, p=0.3),
+            transforms.ColorJitter(brightness=0.4, contrast=0.4, saturation=0.3, hue=0.02),
+            transforms.RandomGrayscale(p=0.1),
+            transforms.RandomApply([transforms.GaussianBlur(5, sigma=(0.1, 2.0))], p=0.3),
+            transforms.ToTensor(),
+            normalize,
+            transforms.RandomErasing(p=0.3, scale=(0.02, 0.15)),
+        ])
     if train:
         # Sin flip horizontal: el patrón de la trufa no es simétrico y un espejo sería otra identidad.
         return transforms.Compose([

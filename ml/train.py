@@ -32,6 +32,9 @@ def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("--config", default="configs/trufanet_r18.yaml")
     p.add_argument("--data-dir")
+    p.add_argument("--extra-train-dir", action="append", dest="extra_train_dirs",
+                   help="Carpeta adicional (una subcarpeta por individuo) que solo se usa para "
+                        "entrenar; la validación sigue saliendo de --data-dir. Repetible.")
     p.add_argument("--epochs", type=int)
     p.add_argument("--batch-size", type=int)
     p.add_argument("--output")
@@ -42,7 +45,7 @@ def parse_args():
 
 def load_config(args) -> dict:
     cfg = yaml.safe_load(Path(args.config).read_text())
-    for key in ("data_dir", "epochs", "batch_size", "output", "device"):
+    for key in ("data_dir", "extra_train_dirs", "epochs", "batch_size", "output", "device"):
         value = getattr(args, key)
         if value is not None:
             cfg[key] = value
@@ -69,8 +72,15 @@ def main():
 
     identities = scan_identities(cfg["data_dir"], cfg["min_images_per_identity"])
     train_ids, val_ids = split_identities(identities, cfg["val_identity_fraction"], cfg["seed"])
+    # Datos de otros dominios (caras, hocicos de ganado): suman identidades al entrenamiento
+    # sin tocar la validación, que sigue midiendo solo sobre data_dir.
+    for extra_dir in cfg.get("extra_train_dirs") or []:
+        extra = scan_identities(extra_dir, cfg["min_images_per_identity"])
+        tag = Path(extra_dir).name
+        train_ids.update({f"{tag}/{name}": images for name, images in extra.items()})
+        print(f"Extra (solo entrenamiento): {extra_dir} -> {len(extra)} identidades")
     size = cfg["image_size"]
-    train_set = NoseDataset(train_ids, build_transforms(size, train=True))
+    train_set = NoseDataset(train_ids, build_transforms(size, train=True, augment=cfg.get("augment", "base")))
     val_set = NoseDataset(val_ids, build_transforms(size, train=False))
     workers = cfg["num_workers"]
     train_loader = DataLoader(train_set, batch_size=cfg["batch_size"], shuffle=True, drop_last=True,

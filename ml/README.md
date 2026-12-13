@@ -55,10 +55,19 @@ Para probar el pipeline sin datos reales:
 ```
 
 - `GET /health` — versión del modelo, umbral y si está entrenado.
-- `POST /embed` — multipart `file` → `{ embedding, model_version, threshold, trained }`.
+- `POST /embed` — multipart `file` → `{ embedding, model_version, threshold, trained, nose_detected,
+  nose_confidence, nose_box }`.
 
 Variables: `TRUFANET_WEIGHTS` (ruta del modelo), `TRUFANET_API_KEY` (opcional, header
-`x-api-key`), `TRUFANET_DEVICE`.
+`x-api-key`), `TRUFANET_DEVICE`, `TRUFANET_DETECTOR` (ruta del detector de nariz, por defecto
+`weights/yolo/nose-v1/weights/best.pt`), `TRUFANET_DETECTOR_MIN_CONF` (por defecto 0.4).
+
+Si el archivo del detector existe, `/embed` recorta la foto a la trufa antes de calcular el
+embedding y `model_version` lleva el sufijo del detector (p. ej. `...+nose-v1`), porque el recorte
+cambia los embeddings: activar o cambiar el detector obliga a re-embeber. Sin detector,
+`nose_detected` es `null`. Con detector y sin caja (`nose_detected: false`) se usa la foto
+completa: es correcto en un primer plano donde la trufa llena el cuadro, pero en una foto de lejos
+el embedding no sirve, así que conviene pedir otra toma.
 
 Sin `weights/trufanet.pt` el servicio usa una **línea base** (ResNet18 de ImageNet): permite
 probar el flujo, pero no distingue perros. En ese modo el backend nunca declara una
@@ -67,7 +76,29 @@ coincidencia, solo lista candidatos.
 Al cambiar de modelo cambia `model_version`, y el backend solo compara huellas de la misma
 versión: hay que volver a registrar las trufas (re-embeber las fotos guardadas).
 
+## Detector de nariz
+
+YOLOv8n de una clase (`nose`) para ubicar y recortar la trufa antes del embedding. Se entrena en
+dos pasos: primero solo con caras anotadas a mano, y luego ese modelo etiqueta fotos de perros de
+mayor resolución, de las que se generan recortes con zoom para cubrir los primeros planos.
+
+```bash
+# 1. Detector inicial con caras anotadas (data/nose-detector.yaml apunta al set de Kaggle)
+.venv/bin/yolo detect train model=weights/yolov8n.pt data=data/nose-detector.yaml imgsz=320 \
+  epochs=60 batch=64 device=mps project=$PWD/weights/yolo name=nose-v0
+
+# 2. Armar el set ampliado con pseudo-etiquetas y zoom, y reentrenar
+.venv/bin/python scripts/build_nose_detector_set.py --teacher weights/yolo/nose-v0/weights/best.pt
+.venv/bin/yolo detect train model=weights/yolov8n.pt data=data/nose-detector-v1.yaml imgsz=320 \
+  epochs=30 batch=64 device=mps project=$PWD/weights/yolo name=nose-v1
+```
+
+El mejor modelo queda en `weights/yolo/nose-v1/weights/best.pt`. Si la trufa ocupa casi toda la
+foto el detector puede no devolver caja: en ese caso se usa la imagen completa.
+
+Ultralytics tiene licencia AGPL-3.0; su uso en un servicio cerrado requiere licencia comercial.
+
 ## Pendiente
 
-- Detector de trufa (YOLO) para recortar la nariz automáticamente antes del embedding.
+- Usar `nose_detected` en el backend/app para pedir otra foto cuando no se ve la trufa.
 - Control de calidad de la captura (enfoque, encuadre).
