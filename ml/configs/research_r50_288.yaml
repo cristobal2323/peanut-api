@@ -1,0 +1,28 @@
+# Experimento: ResNet50 a 288 px + aumentaciones fuertes (solo set de investigación, no producción)
+model: resnet50        # resnet18 | resnet50
+pretrained: true
+device: auto           # auto -> mps (Apple Silicon) | cuda | cpu
+image_size: 288
+batch_size: 64
+embedding_size: 512
+epochs: 30
+
+# Optimización
+lr: 0.0005
+weight_decay: 0.0005
+num_workers: 4
+
+# ArcFace
+arcface_scale: 30.0
+arcface_margin: 0.5
+augment: strong        # base | strong
+
+# Datos: data_dir/<id_perro>/*.jpg  (una carpeta por perro)
+data_dir: data/research-ant-noses
+val_identity_fraction: 0.2   # perros completos reservados para evaluar (nunca vistos al entrenar)
+min_images_per_identity: 2
+seed: 42
+
+# Salida
+output: weights/research-ant-r50-288.pt
+experiment: trufanet
